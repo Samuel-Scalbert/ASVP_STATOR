@@ -38,6 +38,27 @@
           }
         ]
       }
+    ],
+    "SessionStart": [
+      {
+        "matcher": "startup|clear",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "powershell.exe",
+            "timeout": 10,
+            "args": [
+              "-NoProfile",
+              "-ExecutionPolicy",
+              "Bypass",
+              "-File",
+              "C:\\Users\\User\\awen\\scripts\\dev-recap.ps1",
+              "-Mode",
+              "prime"
+            ]
+          }
+        ]
+      }
     ]
   }
 }
