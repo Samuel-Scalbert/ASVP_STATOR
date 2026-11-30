@@ -314,6 +314,7 @@
       ${src.kind === "playlist" ? html`<${PlaylistPlayer} list=${src.list} index=${src.index} />`
         : src.embed ? html`<iframe class="vp-frame" key=${src.embed} src=${src.embed} title="Vidéo du match" allow="encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>`
         : html`<p class="vp-msg">Ce lien n’est pas une vidéo YouTube : ouvre-le dans un nouvel onglet.</p>`}
+      <p class="vp-hint">↔ Glisse la barre à droite de la vidéo pour l’agrandir ou la réduire (double-clic : taille par défaut).</p>
     </div></div>`;
   }
 
@@ -322,6 +323,7 @@
     const m = store.matches[matchId];
     const [videoOn, setVideoOn] = useState(() => lsGet("asvp-stator-video", false));
     const [tab, setTabNow] = useState(1);
+    const [vidW, setVidW] = useState(() => lsGet("asvp-stator-video-w", 0)); // largeur de la vidéo sur ordinateur (0 : par défaut)
     const wrap = useRef(null);
     // La vidéo reste visible sous le bandeau pendant qu’on fait défiler les cases.
     useEffect(() => {
@@ -341,20 +343,44 @@
     const anySet = hasVideo && (m.videoKind === "sets" || (src && src.perSet));
     const pick = (on) => { setVideoOn(on); lsSet("asvp-stator-video", on); };
     const videoCtl = hasVideo
-      ? html`<div class="video-ctl">
-          <select class="video-sel" aria-label="Vidéo" value=${videoOn ? "on" : "off"} onChange=${(e) => pick(e.target.value === "on")}>
-            <option value="off">Vidéo masquée</option>
-            <option value="on">${anySet ? "Vidéo du set " + n : "Vidéo du match"}</option>
-          </select>
+      ? html`<div class=${cx("video-ctl", videoOn && "on")}>
+          <label class="video-pick"><${Icon} name="play" size=${18} />
+            <select class="video-sel" aria-label="Vidéo du match" value=${videoOn ? "on" : "off"} onChange=${(e) => pick(e.target.value === "on")}>
+              <option value="off">${videoOn ? "Masquer la vidéo" : "Afficher la vidéo"}</option>
+              <option value="on">${anySet ? "Vidéo du set " + n : "Vidéo du match"}</option>
+            </select>
+          </label>
           ${src && src.open ? html`<a class="icon-btn on-band" href=${src.open} target="_blank" rel="noopener noreferrer" aria-label="Ouvrir la vidéo sur YouTube" title="Ouvrir sur YouTube"><${Icon} name="play" size=${16} /></a>` : null}
         </div>`
       : m.videoKind === "discord"
         ? html`<span class="video-chip video-btn" title=${m.videoNote || "Fichier vidéo enregistré sur Discord"}><${Icon} name="play" size=${15} /><span>Vidéo sur Discord</span></span>`
         : null;
     const onSwitch = (id) => go({ view: "entry", matchId, playerId: id });
+    const showVideo = hasVideo && videoOn;
+    // Ordinateur : vidéo à gauche, cases à droite. La barre entre les deux se glisse (ou flèches du clavier)
+    // pour agrandir la vidéo ; double-clic : taille par défaut.
+    const clampW = (w) => { const box = wrap.current ? wrap.current.getBoundingClientRect().width : 1200; return Math.round(Math.max(280, Math.min(w, box - 480))); };
+    const resizeTo = (w, save) => { const v = w ? clampW(w) : 0; setVidW(v); if (save) lsSet("asvp-stator-video-w", v); };
+    const startDrag = (e) => {
+      e.preventDefault();
+      const left = wrap.current.getBoundingClientRect().left;
+      const move = (ev) => resizeTo(ev.clientX - left - 6, false);
+      const up = (ev) => { root.removeEventListener("pointermove", move); root.removeEventListener("pointerup", up); resizeTo(ev.clientX - left - 6, true); document.body.classList.remove("resizing"); };
+      document.body.classList.add("resizing");
+      root.addEventListener("pointermove", move);
+      root.addEventListener("pointerup", up);
+    };
+    const onKey = (e) => {
+      if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+      e.preventDefault();
+      const cur = wrap.current.querySelector(".video-panel").getBoundingClientRect().width;
+      resizeTo(cur + (e.key === "ArrowRight" ? 40 : -40), true);
+    };
 
-    return html`<div class="entry" ref=${wrap}>
-      ${hasVideo && videoOn ? html`<${VideoPanel} src=${src} n=${n} />` : null}
+    return html`<div class=${cx("entry", showVideo && "with-video")} ref=${wrap} style=${showVideo && vidW ? "--vid-w:" + vidW + "px" : ""}>
+      ${showVideo ? html`<${VideoPanel} src=${src} n=${n} />` : null}
+      ${showVideo ? html`<div class="vp-handle" role="separator" aria-orientation="vertical" aria-label="Taille de la vidéo (flèches gauche et droite)" tabindex="0"
+        title="Glisse pour agrandir ou réduire la vidéo · double-clic : taille par défaut" onPointerDown=${startDrag} onKeyDown=${onKey} onDblClick=${() => resizeTo(0, true)}><span></span></div>` : null}
       <${SheetEditor} key=${playerId} m=${m} playerId=${playerId} go=${go} onHelp=${onHelp} onSwitch=${onSwitch} videoCtl=${videoCtl} onTab=${setTabNow} />
     </div>`;
   }
