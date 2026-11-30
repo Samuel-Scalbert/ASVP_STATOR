@@ -47,14 +47,28 @@
     const h = (Number(m[1]) + 23) % 24;
     return String(h).padStart(2, "0") + ":" + m[2];
   }
+  /* Joueurs d’une compo qui ne sont pas dans la liste donnée (joueurs du match) : places, libéro et binômes. */
+  function outIds(lu, players) {
+    const ok = new Set(players.map((p) => p.id));
+    return [...new Set(onCourt(lu).concat([].concat.apply([], lu.pairs || [])))].filter((id) => !ok.has(id));
+  }
+  /* Garde d’une compo type seulement les joueurs de la liste ; renvoie la compo et les joueurs écartés. */
+  function keepOnly(tpl, players) {
+    const ok = new Set(players.map((p) => p.id)), positions = {};
+    Object.keys(tpl.positions || {}).forEach((k) => { if (ok.has(tpl.positions[k])) positions[k] = tpl.positions[k]; });
+    return { positions, libero: ok.has(tpl.libero) ? tpl.libero : "", pairs: (tpl.pairs || []).filter((pr) => pr.every((id) => ok.has(id))).map((x) => x.slice()),
+      dropped: outIds(cloneLineup(tpl), players) };
+  }
   const cloneLineup = (x) => ({ label: x.label || "", positions: Object.assign({}, x.positions || {}), libero: x.libero || "", pairs: (x.pairs || []).map((p) => p.slice()), comment: x.comment || "" });
 
   /* ---------- Terrain ---------- */
   /* Une case du terrain : le poste en en-tête (couleur du poste), le nom du joueur et son binôme. */
-  function Tile({ id, slot, libero, editor, players, lu, onPick, onPair }) {
+  function Tile({ id, slot, libero, editor, players, lu, onPick, onPair, check }) {
     const poste = libero ? "libero" : posteOf(id);
     const head = libero ? "Libéro" : id ? (roleLabel(poste) || "Poste ?") : slot.label;
     const partner = id ? partnerIn(lu, id) : "";
+    const isOut = (x) => !!check && !!x && !!players && !players.some((p) => p.id === x); // pas dans les joueurs du match
+    const OUT = C.g(" (pas convoqué)", " (pas convoquée)");
     if (editor) {
       const on = onCourt(lu), taken = new Set(on.filter((x) => x !== id));
       const opts = libero ? [{ k: "", label: "", players: players.filter((p) => !taken.has(p.id)).map((p) => ({ id: p.id, name: p.name, poste: posteOf(p.id) })) }] : grouped(players);
@@ -66,12 +80,13 @@
         <span class="vb-head">${head}</span>
         <select value=${id || ""} aria-label=${libero ? "Libéro" : C.g("Joueur ", "Joueuse ") + slot.label.toLowerCase()} onChange=${(e) => onPick(e.target.value)}>
           <option value="">— libre —</option>
+          ${isOut(id) ? html`<option value=${id}>${q.name(id) + OUT}</option>` : null}
           ${libero
             ? opts[0].players.map((x) => html`<option key=${x.id} value=${x.id}>${x.name}</option>`)
             : opts.map((g) => html`<optgroup key=${g.k} label=${g.label}>${g.players.map((x) => html`<option key=${x.id} value=${x.id} disabled=${taken.has(x.id)}>${x.name}${taken.has(x.id) ? " (déjà placé)" : ""}</option>`)}</optgroup>`)}
         </select>
         ${!id ? null : partner
-          ? html`<span class="vb-pair-chip" title="Binôme"><${Icon} name="swap" size=${13} /><span>${q.name(partner)}</span>
+          ? html`<span class=${cx("vb-pair-chip", isOut(partner) && "out")} title="Binôme"><${Icon} name="swap" size=${13} /><span>${q.name(partner)}${isOut(partner) ? OUT : ""}</span>
               <button type="button" aria-label=${"Retirer le binôme " + q.name(partner)} onClick=${() => onPair(id, "")}><${Icon} name="x" size=${13} /></button></span>`
           : candidates.length ? html`<select class="vb-pair-sel" value="" aria-label=${"Binôme de " + q.name(id)} onChange=${(e) => onPair(id, e.target.value)}>
               <option value="">+ binôme</option>
@@ -79,15 +94,15 @@
             </select>` : null}
       </div>`;
     }
-    return html`<div class=${cx("vb-pos", "pos-" + (id ? poste || "none" : "empty"), libero && "lib", slot && slot.col && "col-" + slot.col)}>
+    return html`<div class=${cx("vb-pos", "pos-" + (id ? poste || "none" : "empty"), libero && "lib", slot && slot.col && "col-" + slot.col, isOut(id) && "out")} title=${isOut(id) ? q.name(id) + OUT : ""}>
       <span class="vb-head">${head}</span>
       <b class="vb-name">${id ? q.name(id) : "—"}</b>
-      ${partner ? html`<small class="vb-pair" title="Binôme"><${Icon} name="swap" size=${12} />${q.name(partner)}</small>` : null}
+      ${partner ? html`<small class=${cx("vb-pair", isOut(partner) && "out")} title=${isOut(partner) ? "Binôme" + OUT : "Binôme"}><${Icon} name="swap" size=${12} />${q.name(partner)}</small>` : null}
     </div>`;
   }
   /* Le terrain vu de notre fond, filet en haut ; le libéro à côté, à la hauteur de la rangée arrière. */
-  function Court({ lu, editor, onPick, onPair, players }) {
-    const tile = (s) => html`<${Tile} key=${s.p} slot=${s} id=${lu.positions[s.p] || ""} editor=${editor} players=${players} lu=${lu} onPick=${(id) => onPick(s.p, id)} onPair=${onPair} />`;
+  function Court({ lu, editor, onPick, onPair, players, check }) {
+    const tile = (s) => html`<${Tile} key=${s.p} slot=${s} id=${lu.positions[s.p] || ""} editor=${editor} players=${players} lu=${lu} onPick=${(id) => onPick(s.p, id)} onPair=${onPair} check=${check} />`;
     return html`<div class=${cx("vb-wrap", !SIX && "four")}>
       <div class="vb-court" role="group" aria-label="Terrain">
         <div class="vb-net"><span>Filet</span></div>
@@ -95,7 +110,7 @@
         <div class="vb-attack"><span>3 m</span></div>
         ${!SIX && html`<div class="vb-row mid">${SLOTS.filter((s) => s.row === "mid").map(tile)}</div>`}
         <div class="vb-row back">${SLOTS.filter((s) => s.row === "back").map(tile)}
-          ${SIX && html`<div class="vb-libero"><${Tile} slot=${{ label: "Libéro" }} id=${lu.libero || ""} libero editor=${editor} players=${players} lu=${lu} onPick=${(id) => onPick("libero", id)} onPair=${onPair} /></div>`}
+          ${SIX && html`<div class="vb-libero"><${Tile} slot=${{ label: "Libéro" }} id=${lu.libero || ""} libero editor=${editor} players=${players} lu=${lu} onPick=${(id) => onPick("libero", id)} onPair=${onPair} check=${check} /></div>`}
         </div>
       </div>
     </div>`;
@@ -109,17 +124,20 @@
     </div>`;
   }
   /* Une compo en lecture : terrain (avec les binômes), commentaire, remplaçants. */
-  function LineupView({ lu, players }) {
+  function LineupView({ lu, players, squadNote }) {
+    const out = squadNote ? outIds(lu, players) : [];
     return html`<div class="vb-view">
-      <${Court} lu=${lu} players=${players} />
+      ${out.length ? html`<p class="vb-out-note" role="note"><${Icon} name="info" size=${16} /><span>${out.map(q.name).join(", ")} : pas dans ${C.g("les joueurs", "les joueuses")} du match (barré sur le terrain).</span></p>` : null}
+      <${Court} lu=${lu} players=${players} check=${squadNote} />
       ${lu.comment ? html`<p class="vb-comment"><${Icon} name="info" size=${16} /><span>${lu.comment}</span></p>` : null}
       <${Bench} lu=${lu} players=${players} />
     </div>`;
   }
 
   /* ---------- Éditeur : compo d’un match (m) ou compo type (template, null = nouvelle) ---------- */
-  function LineupEditor({ m, template, onDone }) {
+  function LineupEditor({ m, template, kind, onDone }) {
     const isTemplate = m === undefined;
+    const training = isTemplate && ((template && template.kind === "training") || (!template && kind === "training"));
     const players = isTemplate ? q.active() : q.playersOf(m.id);
     const [lineups, setLineups] = useState(() => (isTemplate ? [cloneLineup(template || emptyLineup(""))] : (m.lineups && m.lineups.length ? m.lineups.map(cloneLineup) : [emptyLineup("Set 1")])));
     const [cur, setCur] = useState(0);
@@ -141,14 +159,20 @@
       const pairs = (x.pairs || []).filter((pr) => !pr.includes(id) && !(other && pr.includes(other)));
       return Object.assign({}, x, { pairs: other ? pairs.concat([[id, other]]) : pairs });
     }));
-    const apply = (tpl) => { if (tpl) update({ positions: Object.assign({}, tpl.positions), libero: tpl.libero || "", pairs: (tpl.pairs || []).map((x) => x.slice()), comment: lu.comment || tpl.comment || "" }); };
+    // Compo type appliquée à un match : seuls les joueurs du match sont repris.
+    const apply = (tpl) => {
+      if (!tpl) return;
+      const k = keepOnly(tpl, players);
+      update({ positions: k.positions, libero: k.libero, pairs: k.pairs, comment: lu.comment || tpl.comment || "" });
+      U.toast(k.dropped.length ? "Compo type appliquée, sans " + k.dropped.map(q.name).join(", ") + " (pas dans " + C.g("les joueurs", "les joueuses") + " du match)." : "Compo type appliquée.");
+    };
     const add = () => { if (lineups.length < 4) { setLineups(lineups.concat([emptyLineup("Set " + (lineups.length + 1))])); setCur(lineups.length); } };
     const remove = () => { const next = lineups.filter((_, i) => i !== cur); setLineups(next.length ? next : [emptyLineup("Set 1")]); setCur(0); };
     const clean = (x) => ({ label: (x.label || "").trim(), positions: x.positions, libero: x.libero || "", pairs: x.pairs || [], comment: (x.comment || "").trim() });
     const saveTemplate = (tplName) => {
       const list = q.templates().slice();
       const id = template ? template.id : C.uid("t-");
-      const doc = Object.assign({ id, name: tplName.trim() }, clean(lu));
+      const doc = Object.assign({ id, name: tplName.trim() }, training ? { kind: "training" } : {}, clean(lu));
       const i = list.findIndex((t) => t.id === id);
       if (i >= 0) list[i] = doc; else list.push(doc);
       api.saveConfig(Object.assign({}, store.config, { templates: list }));
@@ -156,7 +180,7 @@
     };
     const save = () => {
       if (isTemplate) {
-        if (!name.trim()) { U.toast("Donne un nom à la compo type."); return; }
+        if (!name.trim()) { U.toast(training ? "Donne un nom à la compo d’entraînement." : "Donne un nom à la compo type."); return; }
         saveTemplate(name);
         onDone(1);
         return;
@@ -165,10 +189,11 @@
       api.saveMatch(Object.assign({}, store.matches[m.id] || m, { lineups: list, updatedAt: new Date().toISOString() }));
       onDone(list.length);
     };
-    const templates = q.templates();
+    const templates = q.templates().filter((t) => t.kind !== "training"); // les compos d’entraînement restent à part
+    const outNow = isTemplate ? [] : outIds(lu, players);
     return html`<div class="lineup-editor">
       ${isTemplate
-        ? html`<div class="field"><label for="tpl-name"><b>Nom de la compo type</b><small>${SIX ? "ex. Équipe type, Sans Kévin, 6 avec 2 passeurs" : "ex. Équipe type, Sans la passeuse titulaire"}</small></label><input id="tpl-name" value=${name} maxlength="40" onInput=${(e) => setName(e.target.value)} data-autofocus /></div>`
+        ? html`<div class="field"><label for="tpl-name"><b>${training ? "Nom de la compo d’entraînement" : "Nom de la compo type"}</b><small>${training ? "ex. Équipe A, Équipe B, Atelier réception" : SIX ? "ex. Équipe type, Sans Kévin, 6 avec 2 passeurs" : "ex. Équipe type, Sans la passeuse titulaire"}</small></label><input id="tpl-name" value=${name} maxlength="40" onInput=${(e) => setName(e.target.value)} data-autofocus /></div>`
         : html`
         <div class="lu-tabs" role="tablist">
           ${lineups.map((x, i) => html`<button type="button" key=${i} role="tab" aria-selected=${i === cur} class=${cx("lu-tab", i === cur && "on")} onClick=${() => setCur(i)}>${x.label || "Compo " + (i + 1)}</button>`)}
@@ -179,14 +204,16 @@
           <div class="field"><label for="lu-tpl"><b>Partir d’une compo type</b><small>${templates.length ? "réglées dans l’onglet Équipe" : "aucune pour l’instant (onglet Équipe)"}</small></label>
             <div class="add-row">
               <select id="lu-tpl" value=${tplChoice} disabled=${!templates.length} onChange=${(e) => setTplChoice(e.target.value)}><option value="">${templates.length ? "Choisir…" : "—"}</option>${templates.map((t) => html`<option key=${t.id} value=${t.id}>${t.name}</option>`)}</select>
-              <button type="button" class="btn ghost sm" disabled=${!tplChoice} onClick=${() => { apply(templates.find((t) => t.id === tplChoice)); U.toast("Compo type appliquée."); }}>Appliquer</button>
+              <button type="button" class="btn ghost sm" disabled=${!tplChoice} onClick=${() => apply(templates.find((t) => t.id === tplChoice))}>Appliquer</button>
             </div></div>
         </div>`}
       <p class="muted small">${SIX
         ? "Place les six joueurs sur le terrain et le libéro à côté (les listes sont rangées par poste). « + binôme » sous un joueur lui associe un remplaçant au profil proche."
         : C.g("Place les quatre joueurs sur le terrain, en losange : pointe avant au filet, deux ailes, pointe arrière (les listes sont rangées par poste). « + binôme » sous un joueur lui associe un remplaçant au profil proche.",
           "Place les quatre joueuses sur le terrain, en losange : pointe avant au filet, deux ailes, pointe arrière (les listes sont rangées par poste). « + binôme » sous une joueuse lui associe une remplaçante au profil proche.")}</p>
-      <${Court} lu=${lu} editor players=${players} onPick=${pick} onPair=${pair} />
+      ${!isTemplate ? html`<p class="muted small">Les compos d’un match sont lues par l’équipe comme celles du match. Pour un entraînement, utilise plutôt « Compos d’entraînement » dans l’onglet Équipe.</p>` : null}
+      ${outNow.length ? html`<p class="vb-out-note" role="alert"><${Icon} name="info" size=${16} /><span>${outNow.map(q.name).join(", ")} : pas dans ${C.g("les joueurs", "les joueuses")} du match. Remplace-les, ou ajoute-les au match avec « Date, lieu, ${C.g("joueurs", "joueuses")} ».</span></p>` : null}
+      <${Court} lu=${lu} editor players=${players} onPick=${pick} onPair=${pair} check=${!isTemplate} />
       <div class="field"><label for="lu-comment"><b>Commentaire du coach</b><small>sur cette compo</small></label>
         <textarea id="lu-comment" rows="3" maxlength="1000" value=${lu.comment || ""} onInput=${(e) => update({ comment: e.target.value })} placeholder=${SIX ? "ex. Kévin et Lucas permutent si la réception souffre" : "ex. On permute à l’arrière si la réception souffre"}></textarea></div>
       ${!isTemplate && html`<div class="field lu-saveas"><span class="lbl"><b>Garder cette compo comme compo type</b><small>pour la réutiliser sur d’autres matchs</small></span>
@@ -305,7 +332,7 @@
       ${lineups.length ? html`
         ${lineups.length > 1 && html`<div class="lu-tabs" role="tablist">${lineups.map((x, i) => html`<button type="button" key=${i} role="tab" aria-selected=${i === cur} class=${cx("lu-tab", i === cur && "on")} onClick=${() => setCur(i)}>${x.label || "Compo " + (i + 1)}</button>`)}</div>`}
         ${lineups.length === 1 && lu.label ? html`<span class="eyebrow">${lu.label}</span>` : null}
-        <${LineupView} lu=${lu} players=${players} key=${cur} />`
+        <${LineupView} lu=${lu} players=${players} key=${cur} squadNote />`
         : html`<p class="muted">${compact ? "Pas de compo enregistrée pour ce match." : "Le coach n’a pas encore annoncé sa compo. " + STARTERS.charAt(0).toUpperCase() + STARTERS.slice(1) + " s’afficheront ici, sur le terrain, avec " + C.g("les remplaçants", "les remplaçantes") + " et les binômes."}</p>`}
     </section>`;
   }

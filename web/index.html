@@ -432,6 +432,13 @@ select { min-height: 40px; border-radius: 10px; border: 1px solid var(--line-2);
 .tpl-rows li { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; background: var(--surface-2); border-radius: 10px; padding: 8px 8px 8px 14px; }
 .tpl-main { display: flex; flex-direction: column; }
 .tpl-main small { color: var(--muted); }
+.tpl-main.linkish { text-decoration: none; font-weight: inherit; }
+.tpl-main.linkish b { text-decoration: underline; text-decoration-color: var(--line-2); text-underline-offset: 3px; }
+/* Compo : joueur pas dans les joueurs du match */
+.vb-pos.out .vb-name, .vb-pair.out { text-decoration: line-through; opacity: 0.6; }
+.vb-pair-chip.out { opacity: 0.7; text-decoration: line-through; }
+.vb-out-note { display: flex; gap: 8px; align-items: flex-start; margin: 0 0 10px; padding: 8px 12px; border-radius: 10px; background: var(--o4-bg); border: 1px solid var(--o4); color: var(--bad-ink); font-size: 14px; }
+.vb-out-note .ico { flex: none; margin-top: 2px; }
 /* Consignes : encadrées, du rouge (essentiel) au vert (bon à savoir). */
 .consignes { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 .consignes li { display: flex; align-items: baseline; gap: 12px; background: var(--surface); border: 1px solid var(--line); border-left: 4px solid var(--line-2); border-radius: 8px; padding: 9px 12px; font-size: 15px; font-weight: 600; line-height: 1.35; }

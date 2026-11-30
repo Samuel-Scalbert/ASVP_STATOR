@@ -241,15 +241,19 @@
           ${seFree.length ? html`<p class="muted small">Sur SportEasy sans ${C.g("joueur", "joueuse")} dans l’effectif : ${seFree.map((x) => x.name).join(", ")}.</p>` : null}
         </div>` : null}
       </section>
-      <section class="card">
-        <div class="block-head"><h2 class="h-sec">Compos types</h2>${!ro && html`<button class="btn dark sm" onClick=${() => openSheet({ type: "lineup", template: null })}><${Icon} name="plus" size=${16} />Nouvelle compo type</button>`}</div>
-        <p class="muted small">${C.TEAM.format === 4 ? "Quatre de départ" : "Six de départ, libéro"}, binômes et commentaire : le coach les réutilise d’un match à l’autre (« Partir d’une compo type » dans la compo d’un match).</p>
-        ${templates.length ? html`<ul class="tpl-rows">${templates.map((t) => html`<li key=${t.id}>
-          <div class="tpl-main"><b>${t.name}</b><small>${Object.keys(t.positions || {}).length} sur le terrain${t.libero ? " + libéro" : ""}${(t.pairs || []).length ? " · " + plural(t.pairs.length, "binôme", "binômes") : ""}</small></div>
+      ${[["match", "Compos types de match", "Nouvelle compo type", "le coach les réutilise d’un match à l’autre (« Partir d’une compo type » dans la compo d’un match).", "Aucune compo type pour l’instant."],
+        ["training", "Compos d’entraînement", "Nouvelle compo d’entraînement", "les équipes ou ateliers de l’entraînement. Elles restent ici, à part des matchs : ce qui est mis dans la compo d’un match est lu par l’équipe comme la compo du match.", "Aucune compo d’entraînement pour l’instant."]].map(([kind, title, addLabel, help, none]) => {
+        const list = templates.filter((t) => (t.kind === "training") === (kind === "training"));
+        return html`<section class="card" key=${kind}>
+        <div class="block-head"><h2 class="h-sec">${title}</h2>${!ro && html`<button class="btn dark sm" onClick=${() => openSheet({ type: "lineup", template: null, kind })}><${Icon} name="plus" size=${16} />${addLabel}</button>`}</div>
+        <p class="muted small">${C.TEAM.format === 4 ? "Quatre de départ" : "Six de départ, libéro"}, binômes et commentaire : ${help}</p>
+        ${list.length ? html`<ul class="tpl-rows">${list.map((t) => html`<li key=${t.id}>
+          <button type="button" class="tpl-main linkish" onClick=${() => openSheet({ type: "lineup-view", template: t })}><b>${t.name}</b><small>${Object.keys(t.positions || {}).length} sur le terrain${t.libero ? " + libéro" : ""}${(t.pairs || []).length ? " · " + plural(t.pairs.length, "binôme", "binômes") : ""} · voir</small></button>
           ${!ro && html`<div class="row-btns"><button class="btn ghost sm" onClick=${() => openSheet({ type: "lineup", template: t })}><${Icon} name="edit" size=${15} />Modifier</button>
-            <button class="icon-btn" aria-label=${"Supprimer la compo type " + t.name} onClick=${() => removeTemplate(t.id)}><${Icon} name="trash" size=${16} /></button></div>`}
-        </li>`)}</ul>` : html`<p class="muted small">Aucune compo type pour l’instant.</p>`}
-      </section>
+            <button class="icon-btn" aria-label=${"Supprimer " + t.name} onClick=${() => removeTemplate(t.id)}><${Icon} name="trash" size=${16} /></button></div>`}
+        </li>`)}</ul>` : html`<p class="muted small">${none}</p>`}
+      </section>`;
+      })}
 
       <div class="col">
       ${C.TEAM.key !== "asvp" && html`<section class="card">

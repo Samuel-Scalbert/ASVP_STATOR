@@ -183,13 +183,14 @@ def save_config(doc: dict, roles: set[str]) -> None:
     if "templates" in doc:  # compos types du coach (une page plus ancienne ne les envoie pas : on les garde)
         ids = {item.get("id") for item in doc.get("roster", [])}
         templates = doc.get("templates") or []
-        if not isinstance(templates, list) or len(templates) > 12:
-            raise InvalidData("Compos types : 12 au plus.")
+        if not isinstance(templates, list) or len(templates) > 24:
+            raise InvalidData("Compos types : 24 au plus.")
         clean = []
         for t in templates:
             if not isinstance(t, dict) or not t.get("name") or not isinstance(t["name"], str) or len(t["name"]) > 40:
                 raise InvalidData("Compo type : un nom de 40 caractères au plus.")
-            clean.append({"id": _check_id(t.get("id"), "compo type"), "name": t["name"].strip(), **_lineup(t, ids)})
+            kind = {"kind": "training"} if t.get("kind") == "training" else {}  # compo d'entraînement, à part des matchs
+            clean.append({"id": _check_id(t.get("id"), "compo type"), "name": t["name"].strip(), **kind, **_lineup(t, ids)})
         s = db.session.get(Setting, "lineup_templates") or Setting(key="lineup_templates")
         s.value = json.dumps(clean, ensure_ascii=False, separators=(",", ":"))
         db.session.add(s)
@@ -937,13 +938,32 @@ def _apply_se_squads(doc: dict) -> list[str]:
         if not ids or applied.get(code) == ids:  # personne de dispo, ou rien de neuf depuis la dernière fois
             continue
         m = match_for_code(code)
+        if m is None and code not in applied:
+            m = _create_from_fixture(f, league)  # premières réponses : le match est préparé dans l'app
         if m is None or m.set_scores:
-            continue  # match pas encore créé dans l'app : il prendra les dispos à sa création
+            continue  # match supprimé dans l'app après sa création : on ne le recrée pas
         _set_squad(m, ids)
         applied[code] = ids
         done.append(code)
     _store_json("sporteasy_applied", applied)
     return done
+
+
+def _create_from_fixture(f: dict, league: dict) -> Match | None:
+    """Crée le match de l'app d'un match de la poule à venir (comme « Préparer ce match » dans la page)."""
+    us = league.get("team")
+    if us not in (f["home"], f["away"]):
+        return None
+    fix = _league_fixes().get(f["code"]) or {}
+    day = fix.get("date") or f.get("date")
+    if not day or day < date.today().isoformat():
+        return None
+    m = Match(id="m-" + f["code"].lower(), opponent=f["away"] if f["home"] == us else f["home"],
+              match_date=date.fromisoformat(day), match_time=fix.get("time") or f.get("time") or "",
+              venue="dom" if f["home"] == us else "ext", competition="Départementale",
+              source="FFVolley " + f["code"], created_at=utcnow())
+    db.session.add(m)
+    return m
 
 
 def _se_squad_new_match(m: Match) -> bool:

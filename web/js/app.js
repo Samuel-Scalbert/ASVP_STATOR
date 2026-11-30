@@ -193,8 +193,14 @@
       else if (sheet.type === "player") sheetEl = html`<${Sheet} title=${sheet.p.name + " · " + q.us() + " – " + sheet.m.opponent} onClose=${close} wide><${M.PlayerDetail} p=${sheet.p} m=${sheet.m} /><//>`;
       else if (sheet.type === "excel-merge") sheetEl = html`<${Sheet} title=${"Compléter avec l’Excel · " + q.us() + " – " + sheet.m.opponent} onClose=${close} wide>
         <${M.ExcelMerge} m=${sheet.m} onDone=${(r) => { close(); U.toast(U.plural(r.added, "fiche ajoutée", "fiches ajoutées") + (r.conflicts ? " · " + U.plural(r.conflicts, "différence", "différences") + " à trancher (ATTENTION)" : "") + "."); }} /><//>`;
-      else if (sheet.type === "lineup") sheetEl = html`<${Sheet} title=${sheet.m ? "Compo du coach · " + q.us() + " – " + sheet.m.opponent : sheet.template ? "Compo type · " + sheet.template.name : "Nouvelle compo type"} onClose=${close} wide>
-        <${P.LineupEditor} m=${sheet.m} template=${sheet.template} onDone=${(n) => { close(); U.toast(sheet.m ? (n ? "Compo enregistrée." : "Compo effacée.") : "Compo type enregistrée."); }} /><//>`;
+      else if (sheet.type === "lineup") {
+        const training = sheet.template ? sheet.template.kind === "training" : sheet.kind === "training";
+        const what = training ? "Compo d’entraînement" : "Compo type";
+        sheetEl = html`<${Sheet} title=${sheet.m ? "Compo du coach · " + q.us() + " – " + sheet.m.opponent : sheet.template ? what + " · " + sheet.template.name : training ? "Nouvelle compo d’entraînement" : "Nouvelle compo type"} onClose=${close} wide>
+        <${P.LineupEditor} m=${sheet.m} template=${sheet.template} kind=${sheet.kind} onDone=${(n) => { close(); U.toast(sheet.m ? (n ? "Compo enregistrée." : "Compo effacée.") : what + " enregistrée."); }} /><//>`;
+      }
+      else if (sheet.type === "lineup-view") sheetEl = html`<${Sheet} title=${(sheet.template.kind === "training" ? "Compo d’entraînement · " : "Compo type · ") + sheet.template.name} onClose=${close} wide>
+        <${P.LineupView} lu=${sheet.template} players=${q.active()} /><//>`;
       else if (sheet.type === "consignes") sheetEl = html`<${Sheet} title=${"Consignes du coach · " + q.us() + " – " + sheet.m.opponent} onClose=${close}>
         <${P.ConsignesEditor} m=${sheet.m} onDone=${(n) => { close(); U.toast(n ? "Consignes enregistrées." : "Consignes effacées."); }} /><//>`;
       else if (sheet.type === "team") sheetEl = html`<${Sheet} title=${sheet.team} onClose=${close} wide>

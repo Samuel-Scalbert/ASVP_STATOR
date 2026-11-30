@@ -178,3 +178,36 @@ def test_sporteasy_is_checked(team):
 
 def test_ffvb_untouched():
     assert ffvb.points(3, 0) == 3
+
+
+def test_first_answers_prepare_the_match_in_the_app(team):
+    from datetime import timedelta
+    day = (date.today() + timedelta(days=6)).isoformat()
+    team.put("/api/config", json={"team": "NOUS", "roster": ROSTER})
+    league = _league()
+    league["matches"][0]["date"] = day
+    team.put("/api/league", json=league)
+    doc = _doc()
+    doc["events"][0]["date"] = day
+    # Personne n'a encore répondu : rien n'est créé.
+    empty = _doc(available=())
+    empty["events"][0]["date"] = day
+    team.put("/api/sporteasy", json=empty)
+    assert "m-arma029" not in team.get("/api/state").get_json()["matches"]
+    # Premières réponses : le match est préparé, avec les dispos.
+    assert team.put("/api/sporteasy", json=doc).get_json()["squads"] == ["ARMA029"]
+    m = team.get("/api/state").get_json()["matches"]["m-arma029"]
+    assert (m["opponent"], m["date"], m["time"], m["venue"], m["squad"]) == ("S.C. EUX", day, "19:30", "ext", ["nico-n", "kevin"])
+    # Le coach le supprime : il n'est pas recréé, même si les dispos changent.
+    team.delete("/api/matches/m-arma029")
+    doc["events"][0]["groups"]["available"] = ["11"]
+    team.put("/api/sporteasy", json=doc)
+    assert "m-arma029" not in team.get("/api/state").get_json()["matches"]
+
+
+def test_training_lineups_are_kept_apart(team):
+    lu = {"positions": {"1": "kevin"}, "libero": "", "pairs": [], "comment": ""}
+    team.put("/api/config", json={"team": "NOUS", "roster": ROSTER, "templates": [
+        dict(lu, id="t-1", name="Type 1"), dict(lu, id="t-2", name="Équipe A", kind="training"), dict(lu, id="t-3", name="X", kind="autre")]})
+    tpls = team.get("/api/state").get_json()["config"]["templates"]
+    assert [(t["name"], t.get("kind")) for t in tpls] == [("Type 1", None), ("Équipe A", "training"), ("X", None)]

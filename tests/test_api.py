@@ -195,7 +195,7 @@ def test_lineup_templates(team):
     assert team.get("/api/state").get_json()["config"]["templates"] == [dict(tpl, label="")]
     assert team.put("/api/config", json={"roster": roster}).status_code == 200            # sans le champ : conservées
     assert len(team.get("/api/state").get_json()["config"]["templates"]) == 1
-    for templates in ([dict(tpl, name="")], [dict(tpl, pairs=[["joueur-a", "joueur-z"]])], [tpl] * 13):
+    for templates in ([dict(tpl, name="")], [dict(tpl, pairs=[["joueur-a", "joueur-z"]])], [tpl] * 25):
         assert team.put("/api/config", json={"roster": roster, "templates": templates}).status_code == 400
     assert team.put("/api/config", json={"roster": roster, "templates": []}).status_code == 200
     assert team.get("/api/state").get_json()["config"]["templates"] == []
