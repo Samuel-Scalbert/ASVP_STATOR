@@ -230,23 +230,22 @@
       : ["Match du championnat" + (x.rank ? " · adversaire " + LG.ordinal(x.rank) : ""), "pas encore préparé dans l’app"];
     const open = () => go({ view: "match", matchId: m.id });
     const prepare = () => go({ view: "match", matchId: LG.createFromFixture(x.f).id }); // crée le match de l’app : compo, consignes, infos
-    return html`<section class="hero next-hero" aria-label=${"Prochain match : " + q.us() + " contre " + opp}>
-      <div class="hero-top">
-        <span class="eyebrow on-band">Prochain match · ${k === 0 ? "aujourd’hui" : k === 1 ? "demain" : "J-" + k}</span>
-        <span class="next-when">${when}</span>
-      </div>
-      <div class="board sm">
-        <span class="board-team"><${TeamLogo} us size=${34} />${q.us()}</span>
-        <span class="board-vs">vs</span>
-        <span class="board-team opp">${opp}<${TeamLogo} name=${opp} size=${34} /></span>
-      </div>
-      <div class="hero-foot">
-        <div class="hero-state"><span>${prep.join(" · ")}</span></div>
+    // Même fond en dégradé animé que le match du jour, en un peu plus compact.
+    return html`<section class="today-hero next-hero" aria-label=${"Prochain match : " + q.us() + " contre " + opp}>
+      <${U.ShaderBg} />
+      <div class="today-in">
+        <div class="today-top"><span class="today-badge next">Prochain match · ${k === 0 ? "aujourd’hui" : k === 1 ? "demain" : "J-" + k}</span><span class="today-when">${when}</span></div>
+        <div class="board today-board">
+          <span class="board-team"><${TeamLogo} us size=${40} />${q.us()}</span>
+          <span class="today-vs">VS</span>
+          <span class="board-team opp">${opp}<${TeamLogo} name=${opp} size=${40} /></span>
+        </div>
+        <p class="today-state">${prep.join(" · ")}</p>
         <div class="hero-actions">
-          ${m ? html`<button class="btn primary sm" onClick=${open}><${Icon} name="flag" size=${16} />${P.hasPrep(m) ? "Consignes et compo" : "Voir le match"}</button>
-            <button class="btn on-band-ghost sm" onClick=${open}><${Icon} name="pin" size=${16} />Infos pratiques</button>`
-            : html`${!store.readOnly && html`<button class="btn primary sm" onClick=${prepare}><${Icon} name="grid" size=${16} />Préparer ce match (compo, consignes)</button>`}
-            <button class="btn on-band-ghost sm" onClick=${() => openSheet({ type: "team", team: x.opp })}><${Icon} name="pin" size=${16} />Salle et adversaire</button>`}
+          ${m ? html`<button class="btn primary" onClick=${open}><${Icon} name="flag" size=${18} />${P.hasPrep(m) ? "Consignes et compo" : "Voir le match"}</button>
+            <button class="btn on-band-ghost" onClick=${open}><${Icon} name="pin" size=${18} />Infos pratiques</button>`
+            : html`${!store.readOnly && html`<button class="btn primary" onClick=${prepare}><${Icon} name="grid" size=${18} />Préparer ce match (compo, consignes)</button>`}
+            <button class="btn on-band-ghost" onClick=${() => openSheet({ type: "team", team: x.opp })}><${Icon} name="pin" size=${18} />Salle et adversaire</button>`}
         </div>
       </div>
     </section>`;

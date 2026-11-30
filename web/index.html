@@ -542,10 +542,12 @@ select { min-height: 40px; border-radius: 10px; border: 1px solid var(--line-2);
 .home-layout .hero.mine-done { border-left: 6px solid var(--accent); }
 .hero-state .mine-state { display: inline-flex; align-items: center; gap: 6px; background: var(--accent); color: #fff; border-radius: 999px; padding: 2px 11px 2px 9px; font-weight: 600; }
 .hero-state .mine-state b { color: inherit; }
-/* Prochain match, en tête de l’accueil quand il n’y a pas de match aujourd’hui. */
-.next-hero { margin-bottom: 14px; border: 1px solid var(--band-line); border-top: 4px solid var(--cta); }
-.next-hero .next-when { font-size: 14px; font-weight: 600; color: var(--band-ink); }
-.next-hero .board-vs { font-family: var(--font-display); font-size: 22px; font-weight: 600; color: var(--band-muted); text-transform: uppercase; }
+/* Prochain match (pas aujourd’hui) : le fond animé du match du jour, plus compact, sans le point « en direct ». */
+.next-hero .today-in { padding: 18px 20px 18px; gap: 12px; }
+.next-hero .today-badge::before { animation: none; background: var(--cta); }
+.next-hero .today-board .board-team { font-size: 30px; }
+.next-hero .today-vs { font-size: 34px; }
+@media (max-width: 600px) { .next-hero .today-board .board-team { font-size: 22px; } .next-hero .today-vs { font-size: 26px; } }
 .upcoming-band .board-vs { font-family: var(--font-display); font-size: 22px; font-weight: 600; color: var(--band-muted); text-transform: uppercase; }
 .up-when { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 20px; font-size: 15px; margin-top: 4px; }
 .up-when span { display: inline-flex; align-items: center; gap: 6px; }
