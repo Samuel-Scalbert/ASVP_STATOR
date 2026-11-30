@@ -123,6 +123,11 @@ main { min-height: 60vh; }
 .tabbar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); background: var(--surface); border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom, 0px); padding-left: env(safe-area-inset-left, 0px); padding-right: env(safe-area-inset-right, 0px); }
 .tab { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 4px 9px; border: 0; background: none; color: var(--muted); font-size: 12px; font-weight: 600; }
 .tab.on { color: var(--ink); }
+/* Petits écrans : sept onglets ; chacun prend la largeur de son libellé pour que « Classement » tienne. */
+@media (max-width: 600px) {
+  .tabbar { display: flex; }
+  .tab { flex: 1 1 auto; min-width: 0; padding-inline: 2px; font-size: 11px; letter-spacing: -0.01em; }
+}
 .tab.on .ico { color: var(--o1); }
 
 /* ---------- Éléments ---------- */
@@ -504,6 +509,15 @@ select { min-height: 40px; border-radius: 10px; border: 1px solid var(--line-2);
 .cs-rows li.lvl-3 textarea { border-left-color: var(--cs-3); }
 .cs-ink-3 { color: var(--cs-3); }
 .cs-lvl.lvl-0.on { background: var(--muted); border-color: var(--muted); } /* sans priorité : bordure neutre, pas d’étiquette */
+/* Onglet Consignes : la consigne du joueur connecté ; pour le coach, une case par joueur. */
+.cp-card.mine { border-left: 4px solid var(--accent); }
+.cp-text { white-space: pre-line; font-weight: 600; margin: 0; font-size: 16px; }
+.cp-editor { display: flex; flex-direction: column; gap: 16px; }
+.cp-group { display: flex; flex-direction: column; gap: 8px; }
+.cp-group .eyebrow { display: inline-flex; align-items: center; gap: 6px; }
+.cp-row textarea { min-height: 44px; field-sizing: content; max-height: 220px; }
+.cp-save { position: sticky; bottom: 0; z-index: 5; display: flex; justify-content: flex-end; align-items: center; gap: 12px; margin-top: 12px; padding: 10px 0; background: var(--bg); }
+@media (max-width: 1023px) { .cp-save { bottom: calc(60px + env(safe-area-inset-bottom, 0px)); } }
 .note-preview { border-left: 3px solid var(--cta); padding-left: 12px; display: flex; flex-direction: column; gap: 6px; }
 .prep-card { gap: 10px; }
 .prep-wrap { gap: 0; }

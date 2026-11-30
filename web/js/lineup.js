@@ -294,6 +294,60 @@
     </div>`;
   }
 
+  /* ---------- Onglet Consignes : une consigne du coach pour chaque joueur, valable toute la saison ---------- */
+  // Le coach connecté les écrit et les voit toutes ; sans profil coach sur ce serveur (ou hors serveur), tout le monde.
+  // Dans l’app, chaque joueur ne voit que la sienne (ce n’est pas un secret : il n’y a pas de mot de passe joueur).
+  const coachMode = () => !store.readOnly && (store.mode !== "api" || !store.coach || !store.coach.available || !!store.coach.coach);
+  const persoAll = () => (store.config && store.config.consignes) || {};
+  function ConsignesPage({ me, openSheet }) {
+    const perso = persoAll();
+    const [items, setItems] = useState(() => Object.assign({}, perso));
+    const [dirty, setDirty] = useState(false);
+    const PL = C.g("joueur", "joueuse");
+    if (!coachMode()) {
+      const mine = me ? perso[me] || "" : "";
+      return html`<div class="page">
+        <div class="page-head"><div><h1 class="h-page">Consignes</h1><p class="muted">Ce que le coach te demande de travailler cette saison.</p></div></div>
+        ${!me ? html`<section class="card">
+            <p>Choisis ton nom pour voir ta consigne.</p>
+            <div class="row-btns"><button class="btn primary" onClick=${() => openSheet({ type: "who" })}>Qui es-tu ?</button></div>
+          </section>`
+          : mine ? html`<section class="card cp-card mine"><h2 class="h-sec"><${Icon} name="flag" size=${20} />Ta consigne, ${q.name(me)}</h2><p class="cp-text">${mine}</p></section>`
+          : html`<section class="card"><p class="muted">Le coach n’a pas encore écrit de consigne pour toi.</p></section>`}
+      </div>`;
+    }
+    const active = q.active();
+    const others = Object.keys(items).filter((id) => (items[id] || "").trim() && !active.some((p) => p.id === id)); // plus dans l’effectif
+    const set = (id, v) => { setItems((prev) => Object.assign({}, prev, { [id]: v })); setDirty(true); };
+    const row = (id, name, sub) => html`<div class="field cp-row" key=${id}>
+      <label for=${"cp-" + id}><b>${name}</b>${sub ? html`<small>${sub}</small>` : null}</label>
+      <textarea id=${"cp-" + id} rows="2" maxlength=${CONSIGNE_MAX} value=${items[id] || ""} placeholder="Rien pour l’instant" onInput=${(e) => set(id, e.target.value)}></textarea>
+    </div>`;
+    const save = () => {
+      const clean = {};
+      Object.keys(items).forEach((id) => { const t = (items[id] || "").trim(); if (t) clean[id] = t; });
+      api.saveConfig(Object.assign({}, store.config, { consignes: clean }));
+      setDirty(false);
+      U.toast(Object.keys(clean).length ? plural(Object.keys(clean).length, "consigne enregistrée", "consignes enregistrées") + "." : "Consignes effacées.");
+    };
+    const n = active.filter((p) => (items[p.id] || "").trim()).length;
+    return html`<div class="page">
+      <div class="page-head"><div><h1 class="h-page">Consignes</h1>
+        <p class="muted">Une consigne pour chaque ${PL}, valable toute la saison (${n} sur ${active.length}). Dans l’app, ${C.g("chacun ne voit que la sienne", "chacune ne voit que la sienne")}, dans cet onglet ; toi, tu les vois toutes.</p></div></div>
+      <section class="card cp-editor">
+        ${grouped(active).map((g) => html`<div class="cp-group" key=${g.k || "none"}>
+          <span class=${"eyebrow pos-" + (g.k || "none")}><span class="vb-dot"></span>${g.label}</span>
+          ${g.players.map((p) => row(p.id, p.name))}
+        </div>`)}
+        ${others.length ? html`<div class="cp-group"><span class="eyebrow">Plus dans l’effectif</span>${others.map((id) => row(id, q.name(id), "efface le texte pour retirer sa consigne"))}</div>` : null}
+      </section>
+      <div class="cp-save">
+        <span class="muted small">${dirty ? "Modifications non enregistrées" : "Tout est enregistré"}</span>
+        <button type="button" class="btn primary" disabled=${!dirty} onClick=${save}><${Icon} name="check" size=${18} />Enregistrer</button>
+      </div>
+    </div>`;
+  }
+
   /* ---------- Cartes « Préparation » (consignes + compo), sur la page d’un match ---------- */
   function ConsignesCard({ m, openSheet, prominent }) {
     const items = m.consignes || [];
@@ -451,5 +505,5 @@
     </div>`;
   }
 
-  root.StatorPrep = { Court, LineupView, LineupEditor, LineupCard, ConsignesCard, ConsignesEditor, ConsignesView, PrepTab, Upcoming, hasPrep, warmup, roleLabel };
+  root.StatorPrep = { Court, LineupView, LineupEditor, LineupCard, ConsignesCard, ConsignesEditor, ConsignesView, ConsignesPage, PrepTab, Upcoming, hasPrep, warmup, roleLabel };
 })(window);

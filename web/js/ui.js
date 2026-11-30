@@ -95,7 +95,8 @@
     return html`<svg class="ico" width=${s} height=${s} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d=${PATHS[name]} /></svg>`;
   }
   /* ---------- Fenêtre basse (feuille modale) ---------- */
-  function Sheet({ title, onClose, children, wide }) {
+  /* keep : un clic à côté ne ferme pas (éditeurs : on ne perd pas ce qui a été tapé) ; la croix et Échap ferment. */
+  function Sheet({ title, onClose, children, wide, keep }) {
     const ref = useRef(null);
     useEffect(() => {
       const prev = document.activeElement;
@@ -104,7 +105,7 @@
       document.addEventListener("keydown", onKey);
       return () => { clearTimeout(t); document.removeEventListener("keydown", onKey); if (prev && prev.focus) prev.focus(); };
     }, []);
-    return html`<div class="sheet-wrap" onClick=${(e) => { if (e.target === e.currentTarget) onClose(); }}>
+    return html`<div class="sheet-wrap" onClick=${(e) => { if (!keep && e.target === e.currentTarget) onClose(); }}>
       <div class=${cx("sheet", wide && "wide")} role="dialog" aria-modal="true" aria-label=${title} ref=${ref}>
         <div class="sheet-head">
           <h2>${title}</h2>

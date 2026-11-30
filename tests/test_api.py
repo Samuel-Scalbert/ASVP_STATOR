@@ -271,3 +271,25 @@ def test_locked_sheet_refuses_changes_until_reopened(team):
     # Rouvrir (lockedAt vide) : la fiche se modifie de nouveau.
     assert team.put(url, json=dict(FICHE, lockedAt=None)).get_json()["lockedAt"] is None
     assert team.put(url, json=dict(other, lockedAt=None)).status_code == 200
+
+
+
+def test_personal_consignes_written_by_the_coach_only(app, team):
+    from tests.test_teams import make_coach
+    roster = team.get("/api/state").get_json()["config"]["roster"]
+    perso = lambda: team.get("/api/state").get_json()["config"]["consignes"]
+    assert perso() == {}
+    # Sans profil coach (app locale), tout le monde les écrit ; textes vides retirés.
+    team.put("/api/config", json={"roster": roster, "consignes": {"joueur-a": "  Bloc sur le pointu ", "joueur-b": "  "}})
+    assert perso() == {"joueur-a": "Bloc sur le pointu"}
+    # Avec un profil coach : un joueur ne les change pas (son envoi de l'effectif passe quand même).
+    make_coach(app)
+    r = team.put("/api/config", json={"roster": roster, "consignes": {"joueur-a": "Changé par un joueur"}})
+    assert r.status_code == 200 and perso() == {"joueur-a": "Bloc sur le pointu"}
+    team.post("/api/coach/login", json={"password": "mot-de-passe-coach"})
+    team.put("/api/config", json={"roster": roster, "consignes": {"joueur-b": "Parle en défense"}})
+    assert perso() == {"joueur-b": "Parle en défense"}
+    assert team.put("/api/config", json={"roster": roster, "consignes": {"joueur-a": "x" * 1001}}).status_code == 400
+    # Une page plus ancienne, qui n'envoie pas « consignes », ne les efface pas.
+    team.put("/api/config", json={"roster": roster})
+    assert perso() == {"joueur-b": "Parle en défense"}

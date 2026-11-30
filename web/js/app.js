@@ -16,6 +16,7 @@
     { view: "newmatch", label: "Nouveau match", short: "Nouveau", icon: "plus", hash: "nouveau" },
     { view: "league", label: "Classement", icon: "trophy", hash: "classement" },
     { view: "season", label: "Saison", icon: "chart", hash: "saison" },
+    { view: "consignes", label: "Consignes", icon: "flag", hash: "consignes" },
     { view: "tuto", label: "Tuto", icon: "book", hash: "tuto" },
     { view: "team", label: "Équipe", icon: "users", hash: "equipe" },
   ].filter((n) => n.view !== "league" || C.TEAM.league); // pas de classement sans championnat suivi (voir stator/teams.py)
@@ -166,6 +167,7 @@
     else if (view === "season") body = html`<${S.Season} go=${go} />`;
     else if (view === "league") body = html`<${LG.Standings} openSheet=${openSheet} />`;
     else if (view === "tuto" || view === "guide") body = html`<${root.StatorTuto.Tuto} anchor=${route.anchor} />`;
+    else if (view === "consignes") body = html`<${P.ConsignesPage} key=${store.coach && store.coach.coach ? "coach" : "joueur"} me=${meValid} openSheet=${openSheet} />`;
     else if (view === "team") body = html`<${S.Team} go=${go} openSheet=${openSheet} me=${meValid} />`;
     else body = html`<${M.Home} me=${meValid} go=${go} openSheet=${openSheet} />`;
 
@@ -196,13 +198,14 @@
       else if (sheet.type === "lineup") {
         const training = sheet.template ? sheet.template.kind === "training" : sheet.kind === "training";
         const what = training ? "Compo d’entraînement" : "Compo type";
-        sheetEl = html`<${Sheet} title=${sheet.m ? "Compo du coach · " + q.us() + " – " + sheet.m.opponent : sheet.template ? what + " · " + sheet.template.name : training ? "Nouvelle compo d’entraînement" : "Nouvelle compo type"} onClose=${close} wide>
+        sheetEl = html`<${Sheet} title=${sheet.m ? "Compo du coach · " + q.us() + " – " + sheet.m.opponent : sheet.template ? what + " · " + sheet.template.name : training ? "Nouvelle compo d’entraînement" : "Nouvelle compo type"} onClose=${close} wide keep>
         <${P.LineupEditor} m=${sheet.m} template=${sheet.template} kind=${sheet.kind} start=${sheet.index} onDone=${(n) => { close(); U.toast(sheet.m ? (n ? "Compo enregistrée." : "Compo effacée.") : what + " enregistrée."); }} /><//>`;
       }
       else if (sheet.type === "lineup-view") sheetEl = html`<${Sheet} title=${(sheet.template.kind === "training" ? "Compo d’entraînement · " : "Compo type · ") + sheet.template.name} onClose=${close} wide>
         <${P.LineupView} lu=${sheet.template} players=${q.active()} /><//>`;
-      else if (sheet.type === "consignes") sheetEl = html`<${Sheet} title=${"Consignes du coach · " + q.us() + " – " + sheet.m.opponent} onClose=${close}>
+      else if (sheet.type === "consignes") sheetEl = html`<${Sheet} title=${"Consignes du coach · " + q.us() + " – " + sheet.m.opponent} onClose=${close} keep>
         <${P.ConsignesEditor} m=${sheet.m} onDone=${(n) => { close(); U.toast(n ? "Consignes enregistrées." : "Consignes effacées."); }} /><//>`;
+
       else if (sheet.type === "team") sheetEl = html`<${Sheet} title=${sheet.team} onClose=${close} wide>
         <${LG.TeamSheet} team=${sheet.team} go=${(r) => { close(); go(r); }} openSheet=${openSheet} /><//>`;
       else if (sheet.type === "fdme") {

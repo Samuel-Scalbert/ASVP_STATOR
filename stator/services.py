@@ -10,7 +10,7 @@ from datetime import date, datetime
 from flask import current_app
 
 from .models import Match, Player, SetScore, Setting, StatCount, StatSheet, db, utcnow
-from . import referentiel
+from . import coach, referentiel
 from .referentiel import field_ids
 
 ID_RE = re.compile(r"^[A-Za-z0-9_\-.~:@+]{1,170}$")
@@ -68,6 +68,7 @@ def config_doc() -> dict | None:
                     **({"sporteasy": links[p.id]} if p.id in links else {})}
                    for p in players],
         "templates": json.loads(get_setting("lineup_templates") or "[]"),
+        "consignes": json.loads(get_setting("player_consignes") or "{}"),  # consignes perso de la saison
     }
 
 
@@ -196,6 +197,12 @@ def save_config(doc: dict, roles: set[str]) -> None:
         s = db.session.get(Setting, "lineup_templates") or Setting(key="lineup_templates")
         s.value = json.dumps(clean, ensure_ascii=False, separators=(",", ":"))
         db.session.add(s)
+    # Consignes perso de la saison (onglet Consignes) : écrites par le coach connecté seulement, s'il a un profil.
+    # Les autres envois de la config (effectif, compos types…) les renvoient telles quelles et ne les changent pas.
+    if "consignes" in doc and (coach.profile() is None or coach.is_coach()):
+        s = db.session.get(Setting, "player_consignes") or Setting(key="player_consignes")
+        s.value = json.dumps(_consignes_perso(doc.get("consignes") or {}), ensure_ascii=False, separators=(",", ":"))
+        db.session.add(s)
     db.session.commit()
 
 
@@ -280,6 +287,20 @@ def _consignes(items) -> list[dict]:
         if text.strip():
             # Les postes ne sont écrits que s'il y en a : une consigne sans poste vaut pour toute l'équipe.
             out.append(dict({"text": text.strip(), "level": level}, **({"roles": roles} if roles else {})))
+    return out
+
+
+def _consignes_perso(value) -> dict[str, str]:
+    """Consignes perso de la saison : un texte par joueur ({id du joueur: texte}) ; les textes vides sont retirés."""
+    if not isinstance(value, dict) or len(value) > 60:
+        raise InvalidData("Consignes perso invalides.")
+    out = {}
+    for pid, text in value.items():
+        _check_id(pid, "joueur")
+        if not isinstance(text, str) or len(text) > CONSIGNE_MAX:
+            raise InvalidData(f"Consigne perso : un texte de {CONSIGNE_MAX} caractères au plus.")
+        if text.strip():
+            out[pid] = text.strip()
     return out
 
 
