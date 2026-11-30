@@ -253,3 +253,21 @@ def test_match_video_per_set(team):
     for bad in (dict(videoKind="sets", video="", setVideos=["", ""]), dict(videoKind="sets", video="", setVideos=["ftp://x"]),
                 dict(videoKind="sets", video="", setVideos=["https://a"] * 6)):
         assert team.put("/api/matches/m-v", json=dict(base, **bad)).status_code == 400
+
+
+def test_locked_sheet_refuses_changes_until_reopened(team):
+    url = "/api/stats/m-exemple__joueur-a"
+    assert team.get("/api/state").get_json()["stats"] == {}
+    team.put(url, json=FICHE)
+    locked = team.put(url, json=dict(FICHE, lockedAt="2026-11-30T20:00:00Z")).get_json()
+    assert locked["lockedAt"]
+    # Plus de changement, ni par la page (lockedAt envoyé) ni par une page plus ancienne (sans lockedAt).
+    other = dict(FICHE, bilan={"pp": "Changé", "pm": "", "cp": "", "cm": ""})
+    for doc in (dict(other, lockedAt=locked["lockedAt"]), other):
+        r = team.put(url, json=doc)
+        assert r.status_code == 400 and "clôturée" in r.get_json()["error"]
+    state = team.get("/api/state").get_json()["stats"]["m-exemple__joueur-a"]
+    assert state["bilan"]["pp"] == "Présent au bloc" and state["lockedAt"]
+    # Rouvrir (lockedAt vide) : la fiche se modifie de nouveau.
+    assert team.put(url, json=dict(FICHE, lockedAt=None)).get_json()["lockedAt"] is None
+    assert team.put(url, json=dict(other, lockedAt=None)).status_code == 200

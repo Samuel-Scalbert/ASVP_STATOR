@@ -120,6 +120,8 @@ def _upgrade_schema() -> None:
             conn.execute(text("ALTER TABLE stat_sheets ADD COLUMN source VARCHAR(10) DEFAULT 'app'"))
         if "excel_json" not in sheet_columns:
             conn.execute(text("ALTER TABLE stat_sheets ADD COLUMN excel_json TEXT DEFAULT ''"))
+        if "locked_at" not in sheet_columns:
+            conn.execute(text("ALTER TABLE stat_sheets ADD COLUMN locked_at DATETIME"))
         for view in ("v_player_match", "v_player_skill", "v_stats_detail"):  # vues d'analyse retirées
             conn.execute(text(f"DROP VIEW IF EXISTS {view}"))
 

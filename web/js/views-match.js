@@ -62,7 +62,7 @@
   function myState(m, me) {
     if (!me || !q.plays(m.id, me)) return null;
     const mine = q.doc(m.id, me);
-    return !mine || !C.isFilled(mine) ? "à faire" : C.hasBilan(mine) ? "complète" : "bilan à écrire";
+    return !mine || !C.isFilled(mine) ? "à faire" : mine.lockedAt ? "clôturée" : C.hasBilan(mine) ? "complète" : "bilan à écrire";
   }
   /* La saisie s’ouvre sur sa propre fiche ; pour qui n’est pas du match, sur le premier joueur sans fiche. */
   function entryRoute(m, me) {
@@ -84,7 +84,8 @@
     const r = off ? off.result : C.matchResult(m);
     const where = [venueLabel(m.venue), m.competition].filter(Boolean).join(" · ");
     const pr = progressOf(m, comp);
-    return html`<section class=${cx("hero", pr.complete && "complete")}>
+    const mineDone = state === "complète" || state === "clôturée"; // le joueur connecté a fini sa fiche : carte marquée
+    return html`<section class=${cx("hero", pr.complete && "complete", mineDone && "mine-done")}>
       <div class="hero-top">
         <span class="eyebrow on-band">${m.date === C.todayIso() ? "Aujourd’hui · " : featured ? "Dernier match · " : ""}${fmtDate(m.date)}${where ? " · " + where : ""}</span>
         ${r ? html`<${ResultChip} m=${off ? { sets: off.sets } : m} />` : null}
@@ -101,11 +102,11 @@
           ${m.noData
             ? html`<span><${NoDataBadge} /> Pas de vidéo : seul le score est enregistré.</span>`
             : m.closed ? html`<span><${ClosedBadge} band /> ${U.plural(comp.done, "fiche remplie", "fiches remplies")}</span>`
-            : html`${state ? html`<span>Ta fiche : <b>${state}</b></span>` : out ? html`<span>Tu n’es pas dans les ${C.g("joueurs", "joueuses")} de ce match</span>` : null}<span>${comp.done}/${comp.total} ${C.g("joueurs", "joueuses")} ont saisi</span>`}
+            : html`${state ? html`<span class=${cx(mineDone && "mine-state")}>${mineDone ? html`<${Icon} name=${state === "clôturée" ? "lock" : "check"} size=${15} />` : null}Ta fiche : <b>${state}</b></span>` : out ? html`<span>Tu n’es pas dans les ${C.g("joueurs", "joueuses")} de ce match</span>` : null}<span>${comp.done}/${comp.total} ${C.g("joueurs", "joueuses")} ont saisi</span>`}
         </div>
         ${conflicts.length ? html`<div class="hero-alert" role="alert"><span class="alert-badge">ATTENTION</span>${conflicts.length > 1 ? conflicts.length + " fiches diffèrent" : "1 fiche diffère"} de l’Excel du coach : différences non résolues (${conflicts.map((d) => q.name(d.playerId)).join(", ")}).</div>` : null}
         <div class="hero-actions">
-          ${!store.readOnly && !m.noData && !m.closed && !out && html`<button class=${cx("btn primary", !featured && "sm")} onClick=${() => go(entryRoute(m, me))}>${state === "à faire" || !state ? "Saisir mes stats" : "Reprendre ma fiche"}</button>`}
+          ${!store.readOnly && !m.noData && !m.closed && !out && html`<button class=${cx("btn primary", !featured && "sm")} onClick=${() => go(entryRoute(m, me))}>${state === "à faire" || !state ? "Saisir mes stats" : state === "clôturée" ? "Voir ma fiche" : "Reprendre ma fiche"}</button>`}
           <button class=${cx("btn on-band-ghost", !featured && "sm")} onClick=${() => go({ view: "match", matchId: m.id })}>Voir le match</button>
           ${root.StatorPrep.hasPrep(m) ? html`<button class=${cx("btn on-band-ghost", !featured && "sm")} onClick=${() => go({ view: "match", matchId: m.id, sub: "avant" })}><${Icon} name="flag" size=${16} />Consignes et compo</button>` : null}
         </div>
@@ -215,10 +216,53 @@
     </section>`;
   }
 
+  /* ---------- Prochain match (pas aujourd’hui) : en tête de l’accueil, avec ce que le coach a préparé ---------- */
+  /* m : match de l’app ; x : match du championnat (site FFVolley) qui n’a pas encore de match dans l’app. */
+  function NextCard({ m, x, go, openSheet }) {
+    const P = root.StatorPrep, LG = root.StatorLeague;
+    const date = m ? m.date : x.f.date, time = m ? m.time : x.f.time, opp = m ? m.opponent : x.opp;
+    const k = daysUntil(date);
+    const info = m && LG ? LG.fixtureInfo(m) : null;
+    const where = m ? (info && info.gym ? info.gym.name : venueLabel(m.venue)) : [x.home ? "Domicile" : "Extérieur", x.gym].filter(Boolean).join(" · ");
+    const when = [fmtDate(date, { weekday: "long", day: "numeric", month: "long" }) + (time ? " · " + fmtTime(time) : ""), where, m ? m.competition : ""].filter(Boolean).join(" · ");
+    const nc = m ? (m.consignes || []).length : 0, nl = m ? (m.lineups || []).length : 0;
+    const prep = m ? [nc ? plural(nc, "consigne", "consignes") : "consignes pas encore écrites", nl ? (nl > 1 ? nl + " compos" : "compo prête") : "compo pas encore faite"]
+      : ["Match du championnat" + (x.rank ? " · adversaire " + LG.ordinal(x.rank) : ""), "pas encore préparé dans l’app"];
+    const open = () => go({ view: "match", matchId: m.id });
+    const prepare = () => go({ view: "match", matchId: LG.createFromFixture(x.f).id }); // crée le match de l’app : compo, consignes, infos
+    return html`<section class="hero next-hero" aria-label=${"Prochain match : " + q.us() + " contre " + opp}>
+      <div class="hero-top">
+        <span class="eyebrow on-band">Prochain match · ${k === 0 ? "aujourd’hui" : k === 1 ? "demain" : "J-" + k}</span>
+        <span class="next-when">${when}</span>
+      </div>
+      <div class="board sm">
+        <span class="board-team"><${TeamLogo} us size=${34} />${q.us()}</span>
+        <span class="board-vs">vs</span>
+        <span class="board-team opp">${opp}<${TeamLogo} name=${opp} size=${34} /></span>
+      </div>
+      <div class="hero-foot">
+        <div class="hero-state"><span>${prep.join(" · ")}</span></div>
+        <div class="hero-actions">
+          ${m ? html`<button class="btn primary sm" onClick=${open}><${Icon} name="flag" size=${16} />${P.hasPrep(m) ? "Consignes et compo" : "Voir le match"}</button>
+            <button class="btn on-band-ghost sm" onClick=${open}><${Icon} name="pin" size=${16} />Infos pratiques</button>`
+            : html`${!store.readOnly && html`<button class="btn primary sm" onClick=${prepare}><${Icon} name="grid" size=${16} />Préparer ce match (compo, consignes)</button>`}
+            <button class="btn on-band-ghost sm" onClick=${() => openSheet({ type: "team", team: x.opp })}><${Icon} name="pin" size=${16} />Salle et adversaire</button>`}
+        </div>
+      </div>
+    </section>`;
+  }
+
   function Home({ me, go, openSheet }) {
     const [stepsOff, setStepsOff] = useState(() => lsGet("asvp-stator-steps", false));
     const list = q.played();
     const [first, ...rest] = list;
+    // Match du jour en grand ; sinon le prochain match, en tête, pour trouver consignes et compo en un clic.
+    const todays = q.upcoming().filter((m) => m.date === C.todayIso());
+    // Le plus proche entre les matchs de l’app et ceux du championnat pas encore créés dans l’app.
+    const LG = root.StatorLeague, today = C.todayIso();
+    const nextUp = q.upcoming().filter((m) => m.date > today).map((m) => ({ key: m.date + (m.time || ""), m }))
+      .concat((LG ? LG.calendarFixtures() : []).filter((x) => x.upcoming && x.f.date >= today).map((x) => ({ key: x.f.date + (x.f.time || ""), x })))
+      .sort((a, b) => a.key.localeCompare(b.key))[0] || null;
     if (!q.roster().length) {
       return html`<div class="page">
         <section class="card onboard">
@@ -233,9 +277,6 @@
     return html`<div class="page wide">
       <div class="page-head">
         <div><h1 class="h-page">Matchs</h1>${list.length ? html`<p class="muted">${plural(list.length, "match joué", "matchs joués")}, du plus récent au plus ancien.</p>` : null}</div>
-        <div class="row-btns">
-          ${!store.readOnly && html`<button class="btn dark sm" onClick=${() => go({ view: "newmatch" })}><${Icon} name="plus" size=${16} />Nouveau match</button>`}
-        </div>
       </div>
       ${!me && html`<section class="card who-card">
         <h2 class="h-sec">Qui es-tu ?</h2>
@@ -243,7 +284,8 @@
         <${WhoGrid} me=${me} onPick=${(id) => openSheet({ type: "who-picked", id })} />
       </section>`}
       ${!stepsOff && html`<${Steps} onClose=${() => { setStepsOff(true); lsSet("asvp-stator-steps", true); }} />`}
-      ${q.upcoming().filter((m) => m.date === C.todayIso()).map((m) => html`<${TodayCard} key=${m.id} m=${m} go=${go} />`)}
+      ${todays.map((m) => html`<${TodayCard} key=${m.id} m=${m} go=${go} />`)}
+      ${!todays.length && nextUp ? html`<${NextCard} m=${nextUp.m} x=${nextUp.x} go=${go} openSheet=${openSheet} />` : null}
       <div class="home-layout">
         <div class="hl-first">${first ? html`<${MatchCard} m=${first} me=${me} go=${go} openSheet=${openSheet} featured />` : html`<section class="card empty-state">
           <h2 class="h-sec">Aucun match joué pour l’instant</h2>
@@ -567,7 +609,7 @@
       <${ProgressBar} pr=${pr} comp=${comp} />
       <div class="chips">
         ${comp.ps.map((p) => html`<span key=${p.id} class=${cx("chip", C.isFilled(p.doc) ? "done" : "todo", p.doc && p.doc.excel && p.doc.excel.status === "pending" && "alert")}>
-          ${C.isFilled(p.doc) && html`<${Icon} name="check" size=${13} />`}${p.name}</span>`)}
+          ${C.isFilled(p.doc) && html`<${Icon} name=${p.doc.lockedAt ? "lock" : "check"} size=${13} />`}${p.name}</span>`)}
       </div>
       ${me && !store.readOnly && mine && !C.isFilled(mine.doc) && html`<div class="row-btns"><button class="btn primary" onClick=${() => go({ view: "entry", matchId: m.id })}>Saisir mes stats</button></div>`}
       <p class="muted small">${pr.complete ? "Toutes les fiches sont remplies : le match est complet." : "Si des " + C.g("joueurs", "joueuses") + " ne saisiront pas, « Marquer terminé » (en haut) arrête le suivi : l’écart avec le score sera compté comme points non notés."}</p>

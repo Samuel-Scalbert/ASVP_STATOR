@@ -111,6 +111,8 @@ class StatSheet(db.Model):
     # Version lue dans l'Excel du coach quand elle diffère de la saisie de l'app (JSON) :
     # {"status": "pending" | "refused", "sets": {...}, "bilan": {...}, "file": "...", "at": "..."}
     excel_json: Mapped[str] = mapped_column(Text, default="")
+    # Fiche clôturée par le joueur : plus aucun changement tant qu'elle n'est pas rouverte.
+    locked_at: Mapped[datetime | None] = mapped_column(DateTime)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)
 
     match: Mapped[Match] = relationship(back_populates="sheets")

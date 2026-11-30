@@ -17,6 +17,7 @@
       if (!Object.keys(set).length) delete doc.sets[n];
     });
   }
+  const fmtDay = (iso) => new Date(iso).toLocaleString("fr-FR", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" });
   const fieldAria = (s, f) => s.label + " " + f.label.toLowerCase() + (f.p ? " poste " + f.p : "");
 
   /* Une compétence (service, bloc…) : une case par résultat, + au toucher, − dans le coin. */
@@ -53,10 +54,10 @@
     </section>`;
   }
 
-  function TextField({ id, label, hint, value, onInput, placeholder }) {
+  function TextField({ id, label, hint, value, onInput, placeholder, readOnly }) {
     return html`<div class="field">
       <label for=${id}><b>${label}</b><small>${hint}</small></label>
-      <textarea id=${id} rows="3" value=${value} placeholder=${placeholder} onInput=${(e) => onInput(e.target.value)}></textarea>
+      <textarea id=${id} rows="3" value=${value} placeholder=${placeholder} readonly=${readOnly} onInput=${(e) => onInput(e.target.value)}></textarea>
     </div>`;
   }
 
@@ -89,7 +90,21 @@
     useEffect(() => { lsSet("asvp-stator-tab-" + docId, tab); if (onTab) onTab(tab); }, [tab]);
     useEffect(() => () => api.flush(), []);
 
-    const readOnly = store.readOnly;
+    // Fiche clôturée par le joueur : en lecture seule tant qu’elle n’est pas rouverte.
+    const locked = !!doc.lockedAt;
+    const readOnly = store.readOnly || locked;
+    const [reopenAsk, setReopenAsk] = useState(false);
+    function setLock(on) {
+      if (store.readOnly) return;
+      const next = C.clone(docRef.current);
+      next.lockedAt = on ? new Date().toISOString() : null; // le serveur note sa propre heure
+      next.updatedAt = new Date().toISOString();
+      touched.current = true;
+      docRef.current = next;
+      setDoc(next);
+      api.saveStats(next, true);
+      setReopenAsk(false);
+    }
     function commit(next) {
       next.updatedAt = new Date().toISOString();
       cleanSets(next);
@@ -207,8 +222,14 @@
         </div>
       </div>
 
-      <div class="page wide entry-page">
-        ${readOnly && html`<p class="notice ro">Lecture seule : tu peux consulter cette fiche mais pas la modifier.</p>`}
+      <div class=${cx("page wide entry-page", locked && "locked")}>
+        ${locked && !store.readOnly ? html`<div class="notice lock-note" role="status"><${Icon} name="lock" size=${18} />
+            <span><b>Fiche clôturée${doc.lockedAt ? " le " + fmtDay(doc.lockedAt) : ""}.</b> Elle ne peut plus être modifiée par erreur.</span>
+            ${reopenAsk
+              ? html`<span class="row-btns"><button class="btn ghost sm" onClick=${() => setReopenAsk(false)}>Garder clôturée</button><button class="btn primary sm" onClick=${() => setLock(false)}>Oui, rouvrir</button></span>`
+              : html`<button class="btn ghost sm" onClick=${() => setReopenAsk(true)}>Rouvrir la fiche</button>`}
+          </div>`
+          : readOnly && html`<p class="notice ro">Lecture seule : tu peux consulter cette fiche mais pas la modifier.</p>`}
         <${U.ExcelConflict} excel=${doc.excel} sets=${doc.sets} bilan=${doc.bilan} who=${playerId === lsGet("asvp-stator-me", null) ? null : q.name(playerId)}
           disabled=${readOnly} onAccept=${() => resolve(true)} onKeep=${() => resolve(false)} />
         ${onSet ? html`
@@ -233,13 +254,13 @@
           <div class="bilan-col">
           <section class="card bilan-card">
             <h3 class="h-sec">Bilan perso</h3>
-            <${TextField} id="b-pp" label="Les +" hint="Ce qui a bien marché" value=${doc.bilan.pp || ""} onInput=${(v) => setBilan("pp", v)} placeholder="Ex. : présent au bloc, bonnes relances au filet" />
-            <${TextField} id="b-pm" label="Les −" hint="Ce qu’il faut travailler" value=${doc.bilan.pm || ""} onInput=${(v) => setBilan("pm", v)} placeholder="Ex. : service trop risqué, appuis au bloc" />
+            <${TextField} id="b-pp" label="Les +" hint="Ce qui a bien marché" value=${doc.bilan.pp || ""} readOnly=${readOnly} onInput=${(v) => setBilan("pp", v)} placeholder="Ex. : présent au bloc, bonnes relances au filet" />
+            <${TextField} id="b-pm" label="Les −" hint="Ce qu’il faut travailler" value=${doc.bilan.pm || ""} readOnly=${readOnly} onInput=${(v) => setBilan("pm", v)} placeholder="Ex. : service trop risqué, appuis au bloc" />
           </section>
           <section class="card bilan-card">
             <h3 class="h-sec">Bilan collectif</h3>
-            <${TextField} id="b-cp" label="Les +" hint="Ce que l’équipe a bien fait" value=${doc.bilan.cp || ""} onInput=${(v) => setBilan("cp", v)} placeholder="Ex. : nos services les ont mis en difficulté" />
-            <${TextField} id="b-cm" label="Les −" hint="Ce que l’équipe doit corriger" value=${doc.bilan.cm || ""} onInput=${(v) => setBilan("cm", v)} placeholder="Ex. : réception brouillonne sur les séries adverses" />
+            <${TextField} id="b-cp" label="Les +" hint="Ce que l’équipe a bien fait" value=${doc.bilan.cp || ""} readOnly=${readOnly} onInput=${(v) => setBilan("cp", v)} placeholder="Ex. : nos services les ont mis en difficulté" />
+            <${TextField} id="b-cm" label="Les −" hint="Ce que l’équipe doit corriger" value=${doc.bilan.cm || ""} readOnly=${readOnly} onInput=${(v) => setBilan("cm", v)} placeholder="Ex. : réception brouillonne sur les séries adverses" />
           </section>
           </div>
           </div>
@@ -251,12 +272,13 @@
           ${onSet
             ? html`<button class="btn ghost undo" onClick=${undoLast} disabled=${!last || readOnly}>
                 <${Icon} name="undo" size=${18} /><span class="undo-t">${last ? "Annuler : " + lastLabel : "Annuler"}</span></button>`
-            : html`<span class="save-state">${store.sync === "saving" ? "Enregistrement…" : store.sync === "error" ? "Non enregistré" : "Enregistré automatiquement"}</span>`}
+            : html`<span class="save-state">${locked ? "Fiche clôturée" : store.sync === "saving" ? "Enregistrement…" : store.sync === "error" ? "Non enregistré" : "Enregistré automatiquement"}</span>`}
           ${nextTab
             ? html`<button class="btn primary" onClick=${() => { setTab(nextTab); root.scrollTo(0, 0); }}>${nextTab === "bilan" ? "Bilan" : "Set " + nextTab}<${Icon} name="next" size=${18} /></button>`
             : html`<div class="row-btns">
                 ${nextPlayer && html`<button class="btn ghost" onClick=${() => { api.flush(); onSwitch(nextPlayer.id); root.scrollTo(0, 0); }}>${C.g("Joueur suivant", "Joueuse suivante")} : ${nextPlayer.name}<${Icon} name="next" size=${18} /></button>`}
-                <button class="btn primary" onClick=${() => { api.flush(); U.toast("Fiche de " + q.name(playerId) + " enregistrée."); go({ view: "match", matchId }); }}><${Icon} name="check" size=${18} />Terminer</button>
+                ${!readOnly && C.isFilled(doc) && html`<button class="btn ghost" title="Plus aucun changement possible, sauf en rouvrant la fiche" onClick=${() => { api.flush(); setLock(true); U.toast("Fiche de " + q.name(playerId) + " clôturée."); go({ view: "match", matchId }); }}><${Icon} name="lock" size=${18} />${playerId === lsGet("asvp-stator-me", null) ? "Clôturer ma fiche" : "Clôturer la fiche"}</button>`}
+                <button class="btn primary" onClick=${() => { api.flush(); if (!locked) U.toast("Fiche de " + q.name(playerId) + " enregistrée."); go({ view: "match", matchId }); }}><${Icon} name="check" size=${18} />Terminer</button>
               </div>`}
         </div>
       </div>

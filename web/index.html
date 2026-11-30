@@ -143,6 +143,10 @@ main { min-height: 60vh; }
 .linkish { background: none; border: 0; padding: 0; font-weight: 700; color: var(--ink); text-decoration: underline; text-decoration-color: var(--line-2); text-underline-offset: 3px; text-align: left; }
 .notice { border-radius: var(--r-sm); padding: 10px 14px; font-size: 14px; background: var(--surface); border: 1px solid var(--line-2); }
 .notice.ro { border-color: var(--o2); background: var(--o2-bg); }
+.notice.lock-note { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; border-color: var(--accent); }
+.notice.lock-note > span:first-of-type { flex: 1 1 240px; }
+.entry-page.locked .tile, .entry-page.locked .bilan-card textarea { opacity: 0.6; }
+.entry-page.locked .tile-hit, .entry-page.locked .tile-minus { pointer-events: none; }
 .notice.err, .notice.net, .notice.stale { border-color: var(--bad); background: var(--bad-bg); }
 .notice.stale { border-width: 2px; font-weight: 600; color: var(--bad-ink); }
 .empty-state { text-align: center; align-items: center; padding-block: 28px; }
@@ -473,10 +477,13 @@ select { min-height: 40px; border-radius: 10px; border: 1px solid var(--line-2);
 .h-sec .ico { vertical-align: -3px; margin-right: 6px; color: var(--cta); }
 .cs-rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 .cs-rows li { display: flex; align-items: flex-start; gap: 8px; }
-.cs-rows li .cs-levels, .cs-rows li .icon-btn { margin-top: 6px; }
+.cs-rows li .icon-btn { margin-top: 34px; }
 .cs-rows li textarea { flex: 1; min-width: 0; min-height: 42px; field-sizing: content; max-height: 260px; resize: vertical; border: 1px solid var(--line-2); border-left-width: 4px; border-radius: 10px; padding: 10px 12px; font: inherit; font-weight: 600; line-height: 1.35; background: var(--surface); color: var(--ink); }
-.cs-levels { display: flex; gap: 3px; flex: none; }
-.cs-lvl { width: 30px; height: 30px; border-radius: 50%; border: 1px solid var(--line-2); background: transparent; font-weight: 800; font-size: 12px; color: var(--muted); padding: 0; }
+.cs-levels { display: flex; flex-wrap: wrap; gap: 4px; }
+.cs-lvl { height: 28px; border-radius: 999px; border: 1px solid var(--line-2); background: transparent; font-weight: 700; font-size: 12.5px; color: var(--muted); padding: 0 11px; }
+.cs-lvl.lvl-1:not(.on) { color: var(--cs-1); }
+.cs-lvl.lvl-2:not(.on) { color: var(--cs-2); }
+.cs-lvl.lvl-3:not(.on) { color: var(--cs-3); }
 .cs-lvl.on { color: #fff; }
 .consignes li.lvl-1 { border-left-color: var(--cs-1); }
 .consignes li.lvl-1 .cs-badge { color: var(--cs-1); }
@@ -517,6 +524,14 @@ select { min-height: 40px; border-radius: 10px; border: 1px solid var(--line-2);
 .card .prog.complete .prog-txt { color: var(--good-ink); }
 .hero.complete { border-color: var(--good); box-shadow: 0 0 0 1px var(--good), 0 8px 26px rgba(12, 163, 12, 0.28); }
 .hero.complete .hero-top .eyebrow::after { content: " · complet"; color: #6bd874; }
+/* Le joueur connecté a fini sa fiche : bande bleue à gauche de la carte et pastille « Ta fiche ». */
+.home-layout .hero.mine-done { border-left: 6px solid var(--accent); }
+.hero-state .mine-state { display: inline-flex; align-items: center; gap: 6px; background: var(--accent); color: #fff; border-radius: 999px; padding: 2px 11px 2px 9px; font-weight: 600; }
+.hero-state .mine-state b { color: inherit; }
+/* Prochain match, en tête de l’accueil quand il n’y a pas de match aujourd’hui. */
+.next-hero { margin-bottom: 14px; border: 1px solid var(--band-line); border-top: 4px solid var(--cta); }
+.next-hero .next-when { font-size: 14px; font-weight: 600; color: var(--band-ink); }
+.next-hero .board-vs { font-family: var(--font-display); font-size: 22px; font-weight: 600; color: var(--band-muted); text-transform: uppercase; }
 .upcoming-band .board-vs { font-family: var(--font-display); font-size: 22px; font-weight: 600; color: var(--band-muted); text-transform: uppercase; }
 .up-when { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 20px; font-size: 15px; margin-top: 4px; }
 .up-when span { display: inline-flex; align-items: center; gap: 6px; }
@@ -684,6 +699,17 @@ select { min-height: 40px; border-radius: 10px; border: 1px solid var(--line-2);
 .undo { min-width: 0; flex: 1 1 auto; justify-content: flex-start; max-width: 72%; }
 .undo-t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .save-state { font-size: 13px; color: var(--muted); }
+/* Téléphone : sur la grande carte du dernier match, logo au-dessus du nom pour ne pas couper « ASVP » en deux. */
+@media (max-width: 600px) {
+  .hero .board:not(.sm) .board-team { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; font-size: 22px; overflow-wrap: normal; }
+  .hero .board:not(.sm) .board-team.opp { align-items: flex-end; flex-direction: column-reverse; }
+}
+/* Téléphone : les boutons de fin de fiche (joueur suivant, clôturer, terminer) tiennent sur une ligne. */
+@media (max-width: 600px) {
+  .entry-bar-in .save-state { display: none; }
+  .entry-bar-in .row-btns { flex: 1; flex-wrap: nowrap; gap: 6px; }
+  .entry-bar-in .row-btns .btn { flex: 1 1 0; min-width: 0; padding-inline: 8px; font-size: 13px; line-height: 1.15; white-space: normal; text-align: center; }
+}
 .field { display: flex; flex-direction: column; gap: 6px; min-width: 0; border: 0; padding: 0; margin: 0; }
 .field label, .field .lbl, .field legend { display: flex; flex-wrap: wrap; gap: 2px 8px; align-items: baseline; padding: 0; }
 .field small { color: var(--muted); font-size: 12.5px; }

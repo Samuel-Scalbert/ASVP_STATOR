@@ -105,6 +105,7 @@ def sheet_doc(s: StatSheet, field_by_id: dict[str, tuple[str, str]]) -> dict:
                   "cp": s.bilan_collectif_plus, "cm": s.bilan_collectif_moins},
         "source": s.source or "app",
         "excel": json.loads(s.excel_json) if s.excel_json else None,
+        "lockedAt": _iso(s.locked_at) or None,
         "updatedAt": _iso(s.updated_at),
     }
 
@@ -444,6 +445,10 @@ def save_sheet(sheet_id: str, doc: dict) -> StatSheet:
     counts = [StatCount(set_no=n, field_id=fid, count=c) for n, fid, c in _parse_sets(doc.get("sets"))]
     bilan = doc.get("bilan") or {}
     sheet = db.session.get(StatSheet, sheet_id)
+    # Fiche clôturée : seul un envoi qui la rouvre (« lockedAt » vide) passe. Une page plus ancienne,
+    # qui n'envoie pas « lockedAt », ne peut pas la modifier.
+    if sheet is not None and sheet.locked_at is not None and (doc.get("lockedAt") or "lockedAt" not in doc):
+        raise InvalidData("Fiche clôturée : rouvre-la pour la modifier.")
     if sheet is None:
         sheet = StatSheet(id=sheet_id, match_id=match_id, player_id=player_id)
         db.session.add(sheet)
@@ -459,6 +464,8 @@ def save_sheet(sheet_id: str, doc: dict) -> StatSheet:
         raise InvalidData("Origine de la fiche invalide.")
     sheet.source = source
     sheet.excel_json = _excel_version(doc.get("excel"))
+    if "lockedAt" in doc:  # clôture à l'heure du serveur ; absent (page plus ancienne) : inchangé
+        sheet.locked_at = utcnow() if doc.get("lockedAt") else None
     sheet.updated_at = utcnow()
     sheet.counts.extend(counts)
     db.session.commit()

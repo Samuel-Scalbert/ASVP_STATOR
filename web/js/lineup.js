@@ -10,18 +10,19 @@
   const { Icon, cx, plural, fmtDate, fmtTime, TeamLogo } = U;
 
   /* ---------- Modèle ---------- */
-  // Les places du terrain, vues de notre fond. 6x6 : trois au filet, trois à l’arrière, le libéro à côté.
+  // Les places du terrain, vues de notre fond, nommées par leur numéro de poste (comme dans la saisie).
+  // 6x6 : 4, 3, 2 au filet, 5, 6, 1 à l’arrière, le libéro à côté.
   // 4x4 : en losange, sans libéro. Pointe avant au filet (poste 3), deux ailes (4 à gauche, 2 à droite),
   // pointe arrière (poste 1). col : colonne de la case dans la grille de trois.
   const SIX = C.TEAM.format !== 4;
-  const SLOTS = SIX ? [
-    { p: 4, row: "front", label: "Filet · gauche" }, { p: 3, row: "front", label: "Filet · centre" }, { p: 2, row: "front", label: "Filet · droite" },
-    { p: 5, row: "back", label: "Arrière · gauche" }, { p: 6, row: "back", label: "Arrière · centre" }, { p: 1, row: "back", label: "Arrière · droite" },
+  const SLOTS = (SIX ? [
+    { p: 4, row: "front" }, { p: 3, row: "front" }, { p: 2, row: "front" },
+    { p: 5, row: "back" }, { p: 6, row: "back" }, { p: 1, row: "back" },
   ] : [
-    { p: 3, row: "front", col: 2, label: "Pointe avant" },
-    { p: 4, row: "mid", col: 1, label: "Aile gauche" }, { p: 2, row: "mid", col: 3, label: "Aile droite" },
-    { p: 1, row: "back", col: 2, label: "Pointe arrière" },
-  ];
+    { p: 3, row: "front", col: 2 },
+    { p: 4, row: "mid", col: 1 }, { p: 2, row: "mid", col: 3 },
+    { p: 1, row: "back", col: 2 },
+  ]).map((s) => Object.assign(s, { label: "Poste " + s.p }));
   const POS = SLOTS.map((s) => s.p).sort();
   const STARTERS = (SIX ? "les six de départ" : "les quatre de départ") + (SIX ? " et le libéro" : "");
   const ROLE_ORDER = ["passeur", "pointu", "r4", "central", "libero"];
@@ -65,7 +66,7 @@
   /* Une case du terrain : le poste en en-tête (couleur du poste), le nom du joueur et son binôme. */
   function Tile({ id, slot, libero, editor, players, lu, onPick, onPair, check }) {
     const poste = libero ? "libero" : posteOf(id);
-    const head = libero ? "Libéro" : id ? (roleLabel(poste) || "Poste ?") : slot.label;
+    const head = libero ? "Libéro" : id ? slot.p + " · " + (roleLabel(poste) || "poste ?") : slot.label;
     const partner = id ? partnerIn(lu, id) : "";
     const isOut = (x) => !!check && !!x && !!players && !players.some((p) => p.id === x); // pas dans les joueurs du match
     const OUT = C.g(" (pas convoqué)", " (pas convoquée)");
@@ -209,8 +210,8 @@
         </div>`}
       <p class="muted small">${SIX
         ? "Place les six joueurs sur le terrain et le libéro à côté (les listes sont rangées par poste). « + binôme » sous un joueur lui associe un remplaçant au profil proche."
-        : C.g("Place les quatre joueurs sur le terrain, en losange : pointe avant au filet, deux ailes, pointe arrière (les listes sont rangées par poste). « + binôme » sous un joueur lui associe un remplaçant au profil proche.",
-          "Place les quatre joueuses sur le terrain, en losange : pointe avant au filet, deux ailes, pointe arrière (les listes sont rangées par poste). « + binôme » sous une joueuse lui associe une remplaçante au profil proche.")}</p>
+        : C.g("Place les quatre joueurs sur le terrain, en losange : poste 3 au filet, postes 4 et 2 sur les ailes, poste 1 à l’arrière (les listes sont rangées par poste). « + binôme » sous un joueur lui associe un remplaçant au profil proche.",
+          "Place les quatre joueuses sur le terrain, en losange : poste 3 au filet, postes 4 et 2 sur les ailes, poste 1 à l’arrière (les listes sont rangées par poste). « + binôme » sous une joueuse lui associe une remplaçante au profil proche.")}</p>
       ${!isTemplate ? html`<p class="muted small">Les compos d’un match sont lues par l’équipe comme celles du match. Pour un entraînement, utilise plutôt « Compos d’entraînement » dans l’onglet Équipe.</p>` : null}
       ${outNow.length ? html`<p class="vb-out-note" role="alert"><${Icon} name="info" size=${16} /><span>${outNow.map(q.name).join(", ")} : pas dans ${C.g("les joueurs", "les joueuses")} du match. Remplace-les, ou ajoute-les au match avec « Date, lieu, ${C.g("joueurs", "joueuses")} ».</span></p>` : null}
       <${Court} lu=${lu} editor players=${players} onPick=${pick} onPair=${pair} check=${!isTemplate} />
@@ -227,8 +228,8 @@
   }
 
   /* ---------- Consignes du coach : une liste à priorités, du rouge au vert, ou sans priorité ---------- */
-  const LEVELS = [{ k: 1, label: "Essentiel", short: "R", name: "Rouge" }, { k: 2, label: "Important", short: "O", name: "Orange" },
-    { k: 3, label: "Bon à savoir", short: "V", name: "Vert" }, { k: 0, label: "Sans priorité", short: "–", name: "Sans priorité" }];
+  const LEVELS = [{ k: 1, label: "Essentiel", name: "Rouge" }, { k: 2, label: "Important", name: "Orange" },
+    { k: 3, label: "Bon à savoir", name: "Vert" }, { k: 0, label: "Sans priorité", name: "Sans priorité" }];
   const levelOf = (k) => LEVELS.find((l) => l.k === k) || LEVELS[3];
   // Du rouge au vert, puis les consignes sans priorité ; à priorité égale, l’ordre du coach est gardé.
   const byLevel = (items) => items.slice().sort((a, b) => (a.level || 4) - (b.level || 4));
@@ -273,10 +274,10 @@
       onDone(list.length);
     };
     return html`<div class="note-editor">
-      <p class="muted small">Une consigne par case (elle peut tenir sur plusieurs lignes), avec sa priorité : <b class="cs-ink-1">rouge</b> pour l’essentiel, <b class="cs-ink-2">orange</b> pour l’important, <b class="cs-ink-3">vert</b> pour le bon à savoir, ou <b>–</b> sans priorité. Sous chaque consigne, les postes concernés (« Tous » par défaut) : ${C.g("chaque joueur", "chaque joueuse")} peut alors filtrer les consignes de son poste.</p>
+      <p class="muted small">Une consigne par case (elle peut tenir sur plusieurs lignes), avec sa priorité au-dessus : <b class="cs-ink-1">Essentiel</b>, <b class="cs-ink-2">Important</b>, <b class="cs-ink-3">Bon à savoir</b> ou Sans priorité. Sous chaque consigne, les postes concernés (« Tous » par défaut) : ${C.g("chaque joueur", "chaque joueuse")} peut alors filtrer les consignes de son poste.</p>
       <ul class="cs-rows">${items.map((c, i) => html`<li key=${i} class=${"lvl-" + c.level}>
-        <div class="cs-levels" role="group" aria-label="Priorité">${LEVELS.map((l) => html`<button type="button" key=${l.k} class=${cx("cs-lvl", "lvl-" + l.k, (c.level || 0) === l.k && "on")} aria-pressed=${(c.level || 0) === l.k} title=${l.label} onClick=${() => set(i, { level: l.k })}>${l.short}</button>`)}</div>
         <div class="cs-body">
+          <div class="cs-levels" role="group" aria-label="Priorité">${LEVELS.map((l) => html`<button type="button" key=${l.k} class=${cx("cs-lvl", "lvl-" + l.k, (c.level || 0) === l.k && "on")} aria-pressed=${(c.level || 0) === l.k} title=${l.name} onClick=${() => set(i, { level: l.k })}>${l.label}</button>`)}</div>
           <textarea rows="1" value=${c.text} maxlength=${CONSIGNE_MAX} placeholder=${["Service long sur leur passeur", "Bloc fermé sur le pointu", "On parle en défense"][i % 3]} aria-label=${"Consigne " + (i + 1)} onInput=${(e) => set(i, { text: e.target.value })}></textarea>
           <div class="cs-roles" role="group" aria-label=${"Postes concernés par la consigne " + (i + 1)}>
             <button type="button" class=${cx("cs-chip", !rolesOf(c).length && "on")} aria-pressed=${!rolesOf(c).length} onClick=${() => toggleRole(i, null)}>Tous</button>
@@ -401,8 +402,6 @@
           </div>
         </div>
         <div class="match-actions">
-          ${!store.readOnly && html`<button class="btn primary sm" onClick=${() => openSheet({ type: "consignes", m })}><${Icon} name="flag" size=${16} />${m.consignes && m.consignes.length ? "Modifier les consignes" : "Écrire les consignes"}</button>`}
-          ${!store.readOnly && html`<button class="btn on-band-ghost sm" onClick=${() => openSheet({ type: "lineup", m })}><${Icon} name="grid" size=${16} />${m.lineups && m.lineups.length ? "Modifier la compo" : "Faire la compo"}</button>`}
           ${!store.readOnly && html`<button class="btn on-band-ghost sm" onClick=${() => openSheet({ type: "match-form", m })}><${Icon} name="edit" size=${16} />Date, lieu, ${C.g("joueurs", "joueuses")}</button>`}
           ${!store.readOnly && html`<button class="btn on-band-ghost sm" onClick=${() => openSheet({ type: "delete", m })} aria-label="Supprimer le match"><${Icon} name="trash" size=${16} /></button>`}
         </div>

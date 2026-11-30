@@ -536,5 +536,5 @@
     });
   }
 
-  root.StatorLeague = { table, ourFixtures, calendarFixtures, officialFor, fixtureInfo, fixtureFor, saveFix, canFix, FixtureFix, FixNote, SeDateAsk, sheetCodeFor, SheetPill, MatchSheet, Standings, TeamSheet, ordinal, nice };
+  root.StatorLeague = { table, ourFixtures, calendarFixtures, createFromFixture, officialFor, fixtureInfo, fixtureFor, saveFix, canFix, FixtureFix, FixNote, SeDateAsk, sheetCodeFor, SheetPill, MatchSheet, Standings, TeamSheet, ordinal, nice };
 })(window);
