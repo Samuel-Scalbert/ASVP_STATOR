@@ -57,8 +57,10 @@ class FakeClient:
             return {"attendees": [{"results": [_att("available", 11, "Nicolas Nyssen"), _att("available", 12, "Kevin B")]},
                                   {"results": [_att("rsvp", 13, "Nicolas Gravoulet")]}, {"results": []},
                                   {"results": [_att("unavailable", 14, "Matteo Bour")]}]}
-        if url == "/v2.1/teams/99/events/5/":
-            return {"attendees": [{"results": [_att("played", 11, "Nicolas Nyssen"), _att("played", 15, "Thomas Pham")]}]}
+        if url == "/v2.3/teams/99/profiles/":  # effectif complet, avec un blessé qui ne répond à rien
+            return [{"id": 16, "first_name": "Lulu", "last_name": "Rolly", "email": "x@example.org", "archived_at": None},
+                    {"id": 15, "first_name": "Thomas", "last_name": "Pham", "phone_number": "0600", "archived_at": None},
+                    {"id": 17, "first_name": "Ancien", "last_name": "Membre", "archived_at": "2025-06-01T00:00:00+02:00"}]
         raise AssertionError(url)
 
     def pages(self, url):
@@ -70,7 +72,7 @@ def test_collect_keeps_names_and_answers_only():
     client = FakeClient()
     doc = sporteasy.collect(client, today=date(2026, 11, 25))
     assert doc["team"] == {"id": 99, "name": "NOUS MASC", "url": "https://nous-masc.sporteasy.net/"}
-    assert [m["name"] for m in doc["members"]] == ["Kevin B", "Matteo Bour", "Nicolas Gravoulet", "Nicolas Nyssen", "Thomas Pham"]
+    assert [m["name"] for m in doc["members"]] == ["Kevin B", "Lulu Rolly", "Matteo Bour", "Nicolas Gravoulet", "Nicolas Nyssen", "Thomas Pham"]
     assert all(set(m) == {"id", "name"} for m in doc["members"])  # ni e-mail ni téléphone
     away, home = doc["events"]  # l'entraînement et le match passé sont ignorés
     assert away == {"id": 1, "date": "2026-11-28", "time": "19:30", "us": "away", "home": "SCEUX", "away": "NOUS MASC",

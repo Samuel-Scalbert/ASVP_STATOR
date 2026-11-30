@@ -3,7 +3,7 @@
 Les joueurs disent sur SportEasy s'ils sont dispos pour un match. Ce module se connecte au compte SportEasy
 rangé dans les secrets du dépôt GitHub (SPORTEASY_EMAIL, SPORTEASY_PASSWORD), lit les matchs de championnat
 de la saison, puis envoie à l'app (PUT /api/sporteasy) :
-- les membres de l'équipe : id et nom seulement (ni e-mail, ni téléphone, ni date de naissance) ;
+- les membres de l'équipe (page « Effectif ») : id et nom seulement (ni e-mail, ni téléphone, ni date de naissance) ;
 - pour chaque match à venir : date, heure, adversaire, et pour ceux des 30 prochains jours, les membres
   dispos, sans réponse, absents et non convoqués.
 Rien n'est lu après le match (ni présences ni compos). Il tourne sur GitHub Actions
@@ -143,10 +143,14 @@ def collect(client: Client, wanted_team: str = "", today: date | None = None) ->
             doc["groups"], names = attendees(client.call(f"{base}{ev['id']}/"))
             members.update(names)
         out.append(doc)
-    # Tout l'effectif SportEasy, même sans match proche : le dernier événement passé liste tout le monde.
-    past = [e for e in events if e.get("is_past")]
-    if past:
-        members.update(attendees(client.call(f"{base}{past[-1]['id']}/"))[1])
+    # Tout l'effectif SportEasy (page « Effectif »), même les blessés qui ne répondent à rien : id et nom seulement.
+    try:
+        profiles = client.call(f"/v2.3/teams/{team['id']}/profiles/")
+    except SportEasyError:
+        profiles = []  # liste indisponible : on garde les membres vus dans les réponses
+    for p in profiles if isinstance(profiles, list) else profiles.get("results") or []:
+        if p.get("id") and not p.get("archived_at"):
+            members[str(p["id"])] = " ".join(x for x in (p.get("first_name"), p.get("last_name")) if x) or members.get(str(p["id"]), "?")
     return {"team": {"id": team["id"], "name": team.get("name") or "", "url": team.get("web_url") or ""},
             "members": [{"id": k, "name": v} for k, v in sorted(members.items(), key=lambda kv: kv[1])],
             "events": out}
