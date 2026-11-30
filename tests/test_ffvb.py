@@ -249,3 +249,27 @@ def test_sheet_fills_the_match_squad(team):
     # À la demande (après un ajout dans l'effectif).
     r = team.post("/api/league/sheets/ARMA038/squad")
     assert r.status_code == 200 and r.get_json()["match"]["squad"] == ["un", "cinq"]
+
+
+def test_official_score_fills_app_matches_without_score(team):
+    doc = _scuf_league()
+    team.put("/api/league", json=doc)
+    # Match créé avant le résultat, et un autre le même jour avec un score saisi à la main.
+    team.put("/api/matches/m-arma038", json={"opponent": "SCUF", "date": "2026-12-13", "squad": []})
+    assert team.get("/api/state").get_json()["matches"]["m-arma038"]["sets"] == []
+    # Le résultat arrive (SCUF reçoit : sets vus par l'équipe à domicile) : le match de l'app le prend, dans notre sens.
+    doc["matches"][0]["sets"] = [[20, 25], [25, 22], [18, 25], [21, 25]]
+    team.put("/api/league", json=doc)
+    m = team.get("/api/state").get_json()["matches"]["m-arma038"]
+    assert m["sets"] == [{"a": 25, "o": 20}, {"a": 22, "o": 25}, {"a": 25, "o": 18}, {"a": 25, "o": 21}]
+    # Un score saisi dans l'app n'est jamais remplacé.
+    team.put("/api/matches/m-arma038", json={"opponent": "SCUF", "date": "2026-12-13", "squad": [], "sets": [{"a": 25, "o": 0}]})
+    team.put("/api/league", json=doc)
+    assert team.get("/api/state").get_json()["matches"]["m-arma038"]["sets"] == [{"a": 25, "o": 0}]
+    # Une page qui renvoie le match sans score (copie pas encore à jour) ne l'efface pas : le score officiel revient.
+    team.put("/api/matches/m-arma038", json={"opponent": "SCUF", "date": "2026-12-13", "squad": [], "sets": []})
+    assert len(team.get("/api/state").get_json()["matches"]["m-arma038"]["sets"]) == 4
+    # Un match créé après le résultat l'a tout de suite.
+    team.delete("/api/matches/m-arma038")
+    team.put("/api/matches/m-xyz", json={"opponent": "SCUF", "date": "2026-12-13", "squad": []})
+    assert len(team.get("/api/state").get_json()["matches"]["m-xyz"]["sets"]) == 4

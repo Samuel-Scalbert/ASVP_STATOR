@@ -778,7 +778,8 @@
     const off = !C.matchResult(m) && root.StatorLeague ? root.StatorLeague.officialFor(m) : null;
     const sets = off ? off.sets : C.matchSets(m);
     const r = off ? off.result : C.matchResult(m);
-    // Le score officiel n’est enregistré dans le match que sur demande (il sert alors au contrôle des stats).
+    // Le score officiel est enregistré tout seul par le serveur (actualisation du championnat) ; ce bouton sert
+    // tant que la page n’a pas encore reçu la mise à jour.
     const adoptOfficial = () => {
       api.saveMatch(Object.assign({}, m, { sets: off.sets, result: null, updatedAt: new Date().toISOString() }));
       U.toast("Score officiel enregistré dans le match.");

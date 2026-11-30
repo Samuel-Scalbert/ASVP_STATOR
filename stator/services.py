@@ -314,6 +314,9 @@ def save_match(match_id: str, doc: dict) -> Match:
     if not isinstance(sets, list) or len(sets) > 5:
         raise InvalidData("Score des sets invalide.")
     result = doc.get("result")
+    if not sets and not isinstance(result, dict):
+        # Pas de score dans ce qui est envoyé : celui du championnat (site FFVolley) s'il est connu.
+        sets = [{"a": a, "o": o} for a, o in _official_sets(match_id, _parse_date(doc.get("date")))]
     existing = db.session.get(Match, match_id)
     m = existing or Match(id=match_id, created_at=utcnow())
     m.opponent = opponent[:120]
@@ -545,6 +548,7 @@ def save_league(doc: dict) -> dict:
     db.session.add(s)
     confirmed = _prune_fixes(clean["matches"])
     _prune_sheets({m["code"] for m in clean["matches"]})
+    _fill_official_scores(clean)
     db.session.commit()
     return dict(clean, confirmed=confirmed)
 
@@ -1086,3 +1090,39 @@ def sporteasy_doc() -> dict | None:
                                                          for i in ev["groups"].get(g, [])] for g in SE_GROUPS}}
     return {"team": doc["team"], "members": doc["members"], "events": events,
             "applied": sorted(_json_setting("sporteasy_applied")), "updatedAt": doc["updatedAt"]}
+
+
+
+# ---------------------------------------------------------------- score officiel dans les matchs de l'app
+# Le score des sets est connu par le site FFVolley : un match de l'app sans score le prend tout seul,
+# ce qui donne aussi le nombre de sets de la saisie des stats. Un score saisi dans l'app n'est jamais remplacé.
+def _our_sets(f: dict, us: str) -> list[tuple[int, int]]:
+    home = f["home"] == us
+    return [(h, a) if home else (a, h) for h, a in f.get("sets") or []]
+
+
+def _official_sets(match_id: str, day: date | None) -> list[tuple[int, int]]:
+    league = _site_league()
+    us = league.get("team")
+    if not us:
+        return []
+    ours = [f for f in league.get("matches", []) if f.get("sets") and us in (f["home"], f["away"])]
+    f = next((x for x in ours if match_id == "m-" + x["code"].lower()), None)
+    if f is None and day is not None:
+        same = [x for x in ours if x.get("date") == day.isoformat()]
+        f = same[0] if len(same) == 1 else None
+    return _our_sets(f, us) if f else []
+
+
+def _fill_official_scores(league: dict) -> list[str]:
+    us, done = league.get("team"), []
+    for f in league.get("matches", []):
+        if not f.get("sets") or us not in (f["home"], f["away"]):
+            continue
+        m = match_for_code(f["code"])
+        if m is None or m.set_scores or m.result_asvp is not None:
+            continue
+        m.set_scores.extend(SetScore(set_no=i + 1, asvp=a, opp=o) for i, (a, o) in enumerate(_our_sets(f, us)))
+        db.session.add(m)
+        done.append(f["code"])
+    return done

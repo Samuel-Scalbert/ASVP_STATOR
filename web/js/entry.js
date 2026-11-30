@@ -67,7 +67,9 @@
     const [doc, setDoc] = useState(() => C.clone(store.stats[docId]) || newDoc(matchId, playerId));
     const docRef = useRef(doc);
     const touched = useRef(false);
-    const known = C.matchSetCount(m);
+    // Nombre de sets : celui du match, sinon celui du score officiel (championnat), sinon 3 et « + Set ».
+    const official = !C.matchResult(m) && root.StatorLeague ? root.StatorLeague.officialFor(m) : null;
+    const known = C.matchSetCount(m) || (official ? official.sets.length : 0);
     const highest = Math.max(0, ...Object.keys(doc.sets).map(Number).filter((n) => C.countActions(doc.sets[n]) > 0));
     const [added, setAdded] = useState(0);
     const nSets = Math.min(C.MAX_SETS, Math.max(known || 3, highest, added));
