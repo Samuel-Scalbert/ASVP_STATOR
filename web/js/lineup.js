@@ -135,12 +135,12 @@
   }
 
   /* ---------- Éditeur : compo d’un match (m) ou compo type (template, null = nouvelle) ---------- */
-  function LineupEditor({ m, template, kind, onDone }) {
+  function LineupEditor({ m, template, kind, start, onDone }) {
     const isTemplate = m === undefined;
     const training = isTemplate && ((template && template.kind === "training") || (!template && kind === "training"));
     const players = isTemplate ? q.active() : q.playersOf(m.id);
     const [lineups, setLineups] = useState(() => (isTemplate ? [cloneLineup(template || emptyLineup(""))] : (m.lineups && m.lineups.length ? m.lineups.map(cloneLineup) : [emptyLineup("Set 1")])));
-    const [cur, setCur] = useState(0);
+    const [cur, setCur] = useState(() => Math.max(0, Math.min(start || 0, lineups.length - 1))); // compo ouverte depuis la page du match
     const [name, setName] = useState(template ? template.name : "");
     const [tplChoice, setTplChoice] = useState("");
     const [saveAs, setSaveAs] = useState("");
@@ -326,7 +326,8 @@
     const [cur, setCur] = useState(0);
     const lu = lineups[Math.min(cur, lineups.length - 1)];
     const players = q.playersOf(m.id);
-    const edit = !store.readOnly && html`<button class="btn ghost sm" onClick=${() => openSheet({ type: "lineup", m })}><${Icon} name="edit" size=${16} />${lineups.length ? "Modifier" : "Faire la compo"}</button>`;
+    // « Modifier » ouvre la compo affichée (Training 2 reste Training 2), pas la première.
+    const edit = !store.readOnly && html`<button class="btn ghost sm" onClick=${() => openSheet({ type: "lineup", m, index: lineups.length ? Math.min(cur, lineups.length - 1) : 0 })}><${Icon} name="edit" size=${16} />${lineups.length ? "Modifier" : "Faire la compo"}</button>`;
     return html`<section class="card prep-card">
       <div class="block-head"><h2 class="h-sec">Compo du coach</h2>${edit}</div>
       ${lineups.length ? html`

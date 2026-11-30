@@ -197,7 +197,7 @@
         const training = sheet.template ? sheet.template.kind === "training" : sheet.kind === "training";
         const what = training ? "Compo d’entraînement" : "Compo type";
         sheetEl = html`<${Sheet} title=${sheet.m ? "Compo du coach · " + q.us() + " – " + sheet.m.opponent : sheet.template ? what + " · " + sheet.template.name : training ? "Nouvelle compo d’entraînement" : "Nouvelle compo type"} onClose=${close} wide>
-        <${P.LineupEditor} m=${sheet.m} template=${sheet.template} kind=${sheet.kind} onDone=${(n) => { close(); U.toast(sheet.m ? (n ? "Compo enregistrée." : "Compo effacée.") : what + " enregistrée."); }} /><//>`;
+        <${P.LineupEditor} m=${sheet.m} template=${sheet.template} kind=${sheet.kind} start=${sheet.index} onDone=${(n) => { close(); U.toast(sheet.m ? (n ? "Compo enregistrée." : "Compo effacée.") : what + " enregistrée."); }} /><//>`;
       }
       else if (sheet.type === "lineup-view") sheetEl = html`<${Sheet} title=${(sheet.template.kind === "training" ? "Compo d’entraînement · " : "Compo type · ") + sheet.template.name} onClose=${close} wide>
         <${P.LineupView} lu=${sheet.template} players=${q.active()} /><//>`;
