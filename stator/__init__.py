@@ -28,7 +28,7 @@ ROOT_DIR = Path(__file__).resolve().parent.parent
 WEB_DIR = ROOT_DIR / "web"
 # Niveau de l'API : à augmenter (ici et dans web/js/store.js) quand la page envoie ou attend de nouvelles
 # données. Une page plus récente que le serveur se met alors en lecture seule au lieu de perdre des données.
-API_LEVEL = 11
+API_LEVEL = 12
 
 
 def version_info() -> dict:
@@ -106,6 +106,8 @@ def _upgrade_schema() -> None:
             conn.execute(text("UPDATE matches SET video_kind = 'lien' WHERE video_url <> ''"))
         if "video_note" not in columns:
             conn.execute(text("ALTER TABLE matches ADD COLUMN video_note VARCHAR(200) DEFAULT ''"))
+        if "set_videos" not in columns:
+            conn.execute(text("ALTER TABLE matches ADD COLUMN set_videos TEXT DEFAULT ''"))
         if "closed" not in columns:
             conn.execute(text("ALTER TABLE matches ADD COLUMN closed BOOLEAN DEFAULT 0"))
         if "match_time" not in columns:

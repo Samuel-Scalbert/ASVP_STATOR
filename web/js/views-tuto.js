@@ -39,8 +39,6 @@
     ["gestes", "Les gestes et leurs résultats"],
     ["calculs", "Comment les chiffres sont calculés"],
     ["ecrans", "Lire les écrans"],
-    ["excel", "Où retrouver l’Excel"],
-    ["coach", "Ajouter sa fiche à l’Excel du coach"],
     ["faq", "Questions fréquentes"],
   ];
   const goTo = (id) => {
@@ -233,80 +231,29 @@
               <dt>Match › ${C.g("Joueurs", "Joueuses")}</dt><dd>Le classement des ${JS} (points, fautes, différence) et leurs taux, pour le match entier ou un set. Plus bas, « Détail set par set » montre un tableau ${JS} × sets, comme les feuilles STATS de l’Excel.</dd>
               <dt>Match › Bilans</dt><dd>Tous les bilans collectifs (les + et les −) regroupés, puis les bilans perso de chaque ${J}.</dd>
               <dt>Saison</dt><dd>Victoires, sets, courbe des taux match par match (pour l’équipe ou ${C.g("un joueur", "une joueuse")}) et totaux de chaque ${J}.</dd>
-              <dt>Bouton « Excel »</dt><dd>Sur un match : le fichier au format habituel (BILAN, STATS Points, STATS Taux de transformation, une feuille par ${J}). Sur la saison : un récapitulatif de tous les matchs.</dd>
             </dl>
           </section>
 
-          <section class="card" id="tuto-excel">
-            <h2 class="h-sec"><span class="sec-n">6</span>Où retrouver l’Excel</h2>
-            <p class="muted small">Tout ce que l’ancien fichier demandait ou calculait est repris.</p>
-            <div class="tbl-wrap"><table class="tbl map">
-              <thead><tr><th scope="col" class="left">Dans l’Excel</th><th scope="col" class="left">Dans l’app</th></tr></thead>
-              <tbody>
-                <tr><th scope="row" class="left">Feuille de chaque ${J} (cases à remplir)</th><td class="left">Saisir les stats : une case par ligne de l’Excel, set par set</td></tr>
-                <tr><th scope="row" class="left">Taux de transformation, points marqués, erreurs</th><td class="left">Calculés seuls : en haut de chaque geste et dans le bilan de la fiche</td></tr>
-                <tr><th scope="row" class="left">Bilan perso et collectif (+ / −)</th><td class="left">Onglet Bilan de la fiche ; tous les bilans dans Match › Bilans</td></tr>
-                <tr><th scope="row" class="left">Feuille BILAN</th><td class="left">Match › Bilans</td></tr>
-                <tr><th scope="row" class="left">STATS Points (par ${J} et par set, différence)</th><td class="left">Match › ${C.g("Joueurs", "Joueuses")} › Détail set par set</td></tr>
-                <tr><th scope="row" class="left">STATS Taux de transformation</th><td class="left">Match › ${C.g("Joueurs", "Joueuses")} › Détail set par set (choisir « Taux … »)</td></tr>
-                <tr><th scope="row" class="left">Vérification avec score final</th><td class="left">Match › Synthèse › D’où viennent les points</td></tr>
-                <tr><th scope="row" class="left">Statistique équipe adverse</th><td class="left">Match › Synthèse › Ce qu’on laisse à l’adversaire</td></tr>
-                <tr><th scope="row" class="left">Légende</th><td class="left">« Comment compter » sur chaque geste, et ce tuto</td></tr>
-              </tbody>
-            </table></div>
-            <p class="muted small">Deux calculs diffèrent volontairement de l’ancien fichier : les totaux d’équipe comptent ${C.g("tous les joueurs", "toutes les joueuses")} (l’Excel en oubliait certains), et le taux d’un match est calculé sur tous les gestes plutôt qu’en moyenne des sets.</p>
-          </section>
-
-          <section class="card" id="tuto-coach">
-            <h2 class="h-sec"><span class="sec-n">7</span>Ajouter sa fiche à l’Excel du coach</h2>
-            <p>Tant que le coach garde son fichier, chaque ${J} peut y recopier sa fiche de l’app en <b>deux copier-coller</b>. La fiche téléchargée reprend exactement l’onglet ${C.g("du joueur", "de la joueuse")} chez le coach : mêmes lignes, mêmes colonnes, mêmes formules. Il suffit de coller au même endroit.</p>
-            <${SheetMap} />
-            <ol class="howto steps-coach">
-              <li><b>Télécharge la fiche.</b> À la fin de la saisie, onglet <i>Bilan</i> › « Télécharger la fiche Excel ». Le coach peut aussi la télécharger depuis <i>Match › ${C.g("Joueurs", "Joueuses")}</i>, en touchant le nom ${C.g("du joueur", "de la joueuse")}. Le fichier s’appelle par exemple « ${q.us()} - Adversaire - Prénom.xlsx ».</li>
-              <li><b>Ouvre les deux fichiers</b> : la fiche téléchargée et l’Excel du coach, sur Excel ou sur Google Sheets.</li>
-              <li><b>Copie les stats.</b> Dans la fiche, sélectionne les cases <code>E3</code> à <code>I30</code>. Le plus simple : tape <code>E3:I30</code> dans la zone Nom (en haut à gauche, à côté de la barre de formule), puis Entrée. Copie avec Ctrl+C (Cmd+C sur Mac).</li>
-              <li><b>Colle chez le coach, sans la mise en forme.</b> Ouvre l’onglet à ton nom, clique sur la case <code>E3</code>, puis :
-                <div class="paste-ways">
-                  <div class="paste-box"><b>Excel</b><span>Clic droit › Collage spécial… › coche « Formules » › OK.</span></div>
-                  <div class="paste-box"><b>Google Sheets</b><span>Clic droit › Collage spécial › « Formule uniquement ».</span></div>
-                </div>
-              </li>
-              <li><b>Fais pareil pour les bilans.</b> Copie <code>M32:M41</code> dans la fiche, puis colle de la même façon sur la case <code>M32</code> de ton onglet.</li>
-              <li><b>Vérifie.</b> Dans les onglets <i>BILAN</i> et <i>STATS</i> du coach, ta ligne se remplit toute seule : ses formules lisent ton onglet.</li>
-            </ol>
-            <div class="warn-box">
-              <b>À éviter</b>
-              <ul class="bullets">
-                <li><b>Un Ctrl+V simple</b> : il remplacerait les couleurs et les bordures du fichier du coach. Utilise toujours le collage spécial.</li>
-                <li><b>Coller ailleurs qu’en E3 et M32</b> : les chiffres seraient décalés d’une ligne ou d’un set.</li>
-                <li><b>Renommer ou supprimer ton onglet</b> chez le coach : les feuilles BILAN et STATS le retrouvent par son nom.</li>
-              </ul>
-            </div>
-            <p class="muted small">Sur Google Sheets, le plus simple est d’ouvrir aussi la fiche téléchargée dans Google Sheets (Fichier › Importer), puis de copier-coller d’un onglet du navigateur à l’autre. Le mode d’emploi est aussi rappelé dans la fiche elle-même (onglet « Mode d’emploi »). Enfin, le coach peut se passer de ces copier-coller : le bouton « Excel » de la page du match produit en un clic le fichier complet de l’équipe.</p>
-          </section>
-
           <section class="card" id="tuto-faq">
-            <h2 class="h-sec"><span class="sec-n">8</span>Questions fréquentes</h2>
+            <h2 class="h-sec"><span class="sec-n">6</span>Questions fréquentes</h2>
             <dl class="faq">
               <dt>À quoi sert la pastille « Feuille de match » ?</dt><dd>Elle apparaît sur les matchs du championnat dont la feuille de match a été lue sur le site FFVolley (chaque matin, après le match). Un clic l’ouvre : effectifs des deux équipes avec numéros, noms, licences et libéros, encadrement, service en premier et horaires de chaque set, temps morts et remplacements s’ils sont notés, et un lien vers la feuille officielle. Si les dispos SportEasy ont déjà rempli ${C.g("les joueurs", "les joueuses")} du match, la feuille n’y touche pas ; sinon, les ${JS} de notre équipe inscrits sur la feuille deviennent ${C.g("les joueurs", "les joueuses")} du match. Un nom non reconnu est signalé : ajoute-le dans l’onglet Équipe, puis « Reprendre les joueurs de la feuille ».</dd>
               <dt>D’où viennent les « Réponses SportEasy » ?</dt><dd>Toutes les 3 heures, l’app lit sur SportEasy les réponses aux convocations des matchs des 30 prochains jours : dispos, sans réponse, absents, non convoqués. Avant le match, les dispos deviennent ${C.g("les joueurs", "les joueuses")} du match (ceux qui ont une fiche à remplir) ; si les réponses changent, la liste suit. Rien n’est repris après le match, ni les compos de SportEasy. Chaque ${C.g("joueur", "joueuse")} de l’effectif est relié à son compte SportEasy dans l’onglet Équipe (liste à droite du nom), une fois pour la saison. Si SportEasy n’a pas la même date ou heure que l’app, la page du match montre les deux et demande laquelle garder. Dès les premières réponses, le match est préparé tout seul dans l’app (plus besoin de « Préparer ce match ») ; un match supprimé à la main n’est pas recréé.</dd>
               <dt>Où mettre les équipes de l’entraînement ?</dt><dd>Dans l’onglet Équipe, « Compos d’entraînement » : elles restent à part des matchs. Ce qui est mis dans la compo d’un match est lu par l’équipe comme la compo de ce match. Dans une compo de match, ${C.g("un joueur qui n’est pas convoqué apparaît barré", "une joueuse qui n’est pas convoquée apparaît barrée")}, avec un avertissement ; une compo type appliquée à un match ne reprend que ${C.g("les joueurs", "les joueuses")} du match.</dd>
               <dt>Le coach annonce un autre horaire ou une autre salle.</dt><dd>Sur la page du match (ou dans la fiche de l’adversaire, onglet Classement), bouton « Horaire ou salle changés ? Corriger » : date, heure du match, rendez-vous, salle avec son adresse et un message pour l’équipe. La correction reste en place à chaque actualisation du championnat, avec un rappel de ce qu’indique encore le site FFVolley ; elle s’efface toute seule quand le site affiche la même chose.</dd>
               <dt>On n’a pas la vidéo d’un match.</dt><dd>À la création (ou avec « Modifier »), coche « Pas de vidéo : score seulement » et renseigne le score. Le match est marqué NO VIDEO / NO DATA : il compte dans les victoires et les sets de la saison, sans fiches à remplir. Si la vidéo arrive plus tard, décoche l’option.</dd>
-              <dt>${C.g("Certains joueurs", "Certaines joueuses")} remplissent encore l’Excel du coach.</dt><dd>Sur la page du match, « Compléter avec l’Excel » lit la feuille de match : les fiches présentes seulement dans l’Excel sont ajoutées, celles saisies dans l’app sont conservées. Si ${C.g("un joueur", "une joueuse")} a une fiche dans les deux et que les chiffres diffèrent, rien n’est écrasé : il voit un message ATTENTION dans sa fiche et choisit « Prendre la version de l’Excel » ou « Garder ma saisie ». Tant que ce n’est pas tranché, l’accueil et la page du match l’indiquent en rouge.</dd>
               <dt>Il manque des points par rapport au score final.</dt><dd>Ce n’est pas grave : ce sont des moments sans vidéo, ou des fautes de l’adversaire que la fiche ne note pas. Une fois le match marqué terminé, l’app les affiche comme « points non notés » et ne les comptabilise pas.</dd>
               <dt>Je n’ai pas joué ce match.</dt><dd>Sur la page du match, « Modifier », puis décoche ton nom dans « ${C.g("Joueurs du match", "Joueuses du match")} » : l’app ne te demande plus ta fiche. Si une fiche existait déjà à ton nom, elle est mise de côté et ne compte plus ; recoche ton nom pour la retrouver.</dd>
               <dt>${C.g("Un joueur", "Une joueuse")} n’a pas joué un set.</dt><dd>On laisse le set vide : il apparaît grisé, et seuls les gestes saisis comptent.</dd>
               <dt>J’ai touché la mauvaise case.</dt><dd>Le − dans le coin de la case retire 1 ; « Annuler » en bas efface la dernière touche.</dd>
-              <dt>Comment aller plus vite ?</dt><dd>Renseigne le lien YouTube du match (bouton « Modifier » du match) : le bouton « Vidéo » de la fiche l’ouvre dans un nouvel onglet, à mettre à côté des cases. Avec « ${C.g("Joueur suivant", "Joueuse suivante")} », une seule personne saisit toute l’équipe en revoyant le match.</dd>
+              <dt>Comment aller plus vite ?</dt><dd>Renseigne la vidéo du match (bouton « Modifier » du match) : « Match entier » pour une seule vidéo, ou « Une vidéo par set » pour une playlist YouTube avec une vidéo par set (ou un lien par set). Dans la saisie, le menu en haut affiche la vidéo du set en cours directement dans l’app, au-dessus des cases, ou la masque ; le bouton ▶ à côté l’ouvre sur YouTube. Avec « ${C.g("Joueur suivant", "Joueuse suivante")} », une seule personne saisit toute l’équipe en revoyant le match.</dd>
               <dt>${C.g("Un joueur ne sait pas s’il doit", "Une joueuse ne sait pas si elle doit")} compter une action.</dt><dd>« Comment compter », à côté de chaque geste, donne la définition de chaque résultat.</dd>
               <dt>Une compo type, c’est quoi ?</dt><dd>Une compo enregistrée une fois pour toutes dans l’onglet Équipe (${SIX ? "six de départ, libéro" : "quatre de départ"}, binômes, commentaire). Dans la compo d’un match, « Partir d’une compo type » la recopie ; « Garder cette compo comme compo type » fait l’inverse.</dd>
               <dt>C’est quoi les binômes ?</dt><dd>${C.g("Deux joueurs aux profils proches", "Deux joueuses aux profils proches")} : dans une compo (ou une compo type), le coach associe ${C.g("à un joueur du terrain son remplaçant naturel", "à une joueuse du terrain sa remplaçante naturelle")}, avec « + binôme » dans sa case. Le binôme s’affiche sur le terrain, ${C.g("chez les remplaçants", "chez les remplaçantes")} et dans la liste des convoqués.</dd>
               ${LEAGUE && html`<dt>Comment le classement se met-il à jour ?</dt><dd>Tout seul, chaque matin : GitHub lit la poule sur le site de la FFVolley et l’envoie à l’app. Pour l’avoir tout de suite après un match : sur GitHub, onglet Actions, « Championnat FFVolley », « Run workflow ». Le serveur de l’app ne peut pas lire ce site lui-même (offre gratuite de l’hébergeur).</dd>
               <dt>Le match du championnat est passé mais il n’est pas dans la liste.</dt><dd>Ouvre-le depuis le calendrier ou le Classement (fiche de l’adversaire) : « Créer ce match dans l’app pour la saisie » le crée avec la date, l’heure et le score officiel.</dd>`}
               <dt>Installer l’app sur son téléphone.</dt><dd>Ouvre le lien de l’app, puis : sur Samsung Internet, menu ≡ › « Ajouter la page à » › « Écran d’accueil » ; sur Chrome (Android), menu ⋮ › « Ajouter à l’écran d’accueil » ou « Installer l’application » ; sur iPhone (Safari), bouton Partager › « Sur l’écran d’accueil ». L’app apparaît avec le blason de l’équipe et s’ouvre en plein écran. Un appui long sur l’icône (Android) propose « Classement » et « Nouveau match ».</dd>
-              <dt>Où vont les données ?</dt><dd>${store.mode === "local" ? "Sur cet appareil uniquement (mode hors ligne). Exporte l’Excel pour les transmettre." : "Dans la base de l’équipe : tout le monde voit la même chose, sans fichier à s’échanger."}</dd>
-              <dt>Le coach veut toujours son fichier Excel.</dt><dd>Bouton « Excel » sur la page du match : il produit le fichier au format habituel. Ou chaque ${J} colle sa fiche dans le fichier du coach (partie 7).</dd>
+              <dt>Où vont les données ?</dt><dd>${store.mode === "local" ? "Sur cet appareil uniquement (mode hors ligne). Rien n’est partagé avec l’équipe." : "Dans la base de l’équipe : tout le monde voit la même chose, sans fichier à s’échanger."}</dd>
             </dl>
           </section>
         </div>

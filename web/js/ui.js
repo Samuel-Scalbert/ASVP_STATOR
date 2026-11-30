@@ -38,6 +38,27 @@
     const start = hms ? (+hms[1] || 0) * 3600 + (+hms[2] || 0) * 60 + (+hms[3] || 0) : 0;
     return "https://www.youtube-nocookie.com/embed/" + id + "?rel=0" + (start ? "&start=" + start : "");
   }
+  /* Id d’une playlist YouTube (lien de playlist, ou lien de vidéo dans une playlist), sinon null. */
+  function youtubeList(url) {
+    let u;
+    try { u = new URL(String(url || "").trim()); } catch (e) { return null; }
+    if (!/(^|\.)(youtube(-nocookie)?\.com|youtu\.be)$/.test(u.hostname)) return null;
+    const list = u.searchParams.get("list");
+    return list && /^[A-Za-z0-9_-]{10,64}$/.test(list) ? list : null;
+  }
+  /* Vidéo d’un set (n à partir de 1) : un lien propre au set, sinon la n-ième vidéo de la playlist
+     (le coach met une vidéo par set), sinon la vidéo du match entier.
+     -> { kind: "video", embed, open } | { kind: "playlist", list, index, open } | null */
+  function videoForSet(m, n) {
+    if (!m || (m.videoKind !== "lien" && m.videoKind !== "sets")) return null;
+    const own = m.videoKind === "sets" && n ? (m.setVideos || [])[n - 1] : "";
+    if (own) return { kind: "video", embed: youtubeEmbed(own), open: own, perSet: true };
+    const list = youtubeList(m.video);
+    const isPlaylist = list && (/\/playlist|videoseries/.test(m.video) || !youtubeEmbed(m.video));
+    if (isPlaylist) return { kind: "playlist", list, index: Math.max(0, (n || 1) - 1), open: m.video, perSet: true };
+    if (m.videoKind === "sets") return null; // pas de lien pour ce set
+    return m.video ? { kind: "video", embed: youtubeEmbed(m.video), open: m.video, perSet: false } : null;
+  }
   const cx = (...a) => a.filter(Boolean).join(" ");
 
   /* ---------- Icônes (traits, 24×24) ---------- */
@@ -407,5 +428,5 @@
     </span>`;
   }
 
-  root.StatorUI = { ShaderBg, TeamLogo, ExcelConflict, resolveExcel, pct, signed, plural, agree, fmtDate, shortDate, fmtTime, youtubeEmbed, cx, Icon, Sheet, Toasts, toast, Tile, RateChip, DistBar, distText, LevelLegend, Meter, Recap, RateChart, Court, DiffBar };
+  root.StatorUI = { ShaderBg, TeamLogo, ExcelConflict, resolveExcel, pct, signed, plural, agree, fmtDate, shortDate, fmtTime, youtubeEmbed, youtubeList, videoForSet, cx, Icon, Sheet, Toasts, toast, Tile, RateChip, DistBar, distText, LevelLegend, Meter, Recap, RateChart, Court, DiffBar };
 })(window);

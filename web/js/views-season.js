@@ -11,7 +11,6 @@
   function Season({ go }) {
     const [who, setWho] = useState("team");
     const [sort, setSort] = useState({ k: "P", dir: -1 });
-    const [busy, setBusy] = useState(false);
     const matches = q.played().slice().reverse();
     const withData = matches.filter((m) => !m.noData && q.statsOf(m.id).some((d) => C.isFilled(d)));
     const res = matches.map((m) => C.matchResult(m)).filter(Boolean);
@@ -36,19 +35,12 @@
     else rows.sort((a, b) => val(a, sort.k) - val(b, sort.k) || a.p.name.localeCompare(b.p.name));
     const th = (k, label, sub) => html`<th scope="col" aria-sort=${sort.k === k ? (sort.dir < 0 ? "descending" : "ascending") : "none"}>
       <button class="sort" onClick=${() => setSort({ k, dir: sort.k === k ? -sort.dir : -1 })}>${label}${sort.k === k ? (sort.dir < 0 ? " ↓" : " ↑") : ""}</button>${sub ? html`<small>${sub}</small>` : null}</th>`;
-    const doExport = async () => {
-      setBusy(true);
-      try { const r = await root.StatorIO.exportSeason(); U.toast(r === "saved" ? "Fichier Excel prêt." : r === "declined" ? "Téléchargement annulé." : "Téléchargement impossible dans cette vue."); }
-      catch (e) { U.toast("Impossible de préparer l’Excel : vérifie ta connexion."); }
-      setBusy(false);
-    };
     const whoName = who === "team" ? "l’équipe" : q.name(who);
     const perso = who !== "team" ? withData.map((m) => ({ m, d: q.doc(m.id, who) })).filter((x) => x.d && C.hasBilan(x.d)).reverse() : [];
 
     return html`<div class="page wide">
       <div class="page-head">
         <div><span class="eyebrow">Saison ${(store.config && store.config.season) || C.seasonOf((matches.find((m) => m.date) || {}).date) || C.seasonOf(new Date().toISOString().slice(0, 10))}</span><h1 class="h-page">La saison en chiffres</h1></div>
-        <button class="btn ghost sm" onClick=${doExport} disabled=${busy || !matches.length}><${Icon} name="down" size=${16} />${busy ? "Préparation…" : "Excel de la saison"}</button>
       </div>
       <div class="kpis season-kpis">
         <div class="kpi"><span class="kpi-l">Matchs</span><span class="kpi-v">${matches.length}</span><span class="kpi-s">${plural(withData.length, "avec des stats", "avec des stats")}</span></div>
@@ -275,16 +267,9 @@
       <section class=${cx("card", "mode-card", store.mode)}>
         <h2 class="h-sec">${store.mode === "local" ? "Mode hors ligne" : "Base de l’équipe"}</h2>
         <p>${store.mode === "local"
-          ? "Les saisies restent sur cet appareil. Utilise l’export Excel pour les transmettre."
+          ? "Les saisies restent sur cet appareil : elles ne sont pas partagées avec l’équipe."
           : ro ? "Tu consultes les stats en lecture seule. Pour saisir, le propriétaire de l’app doit t’inviter comme éditeur."
           : "Chaque saisie est enregistrée tout de suite et visible par toute l’équipe. Rien à envoyer, rien à fusionner."}</p>
-      </section>
-      <section class="card">
-        <h2 class="h-sec">Données</h2>
-        <div class="row-btns">
-          ${!ro && html`<button class="btn ghost" onClick=${() => openSheet({ type: "import" })}><${Icon} name="up" size=${18} />Importer un Excel de match</button>`}
-          <button class="btn ghost" onClick=${() => go({ view: "season" })}><${Icon} name="down" size=${18} />Exporter la saison (onglet Saison)</button>
-        </div>
       </section>
       ${store.app && store.app.version && html`<section class="card">
         <h2 class="h-sec">Version de l’app</h2>

@@ -61,7 +61,7 @@
   }
 
   /* La fiche d’un joueur (remontée à chaque changement de joueur). */
-  function SheetEditor({ m, playerId, go, onHelp, onSwitch, videoCtl }) {
+  function SheetEditor({ m, playerId, go, onHelp, onSwitch, videoCtl, onTab }) {
     const matchId = m.id;
     const docId = C.statId(matchId, playerId);
     const [doc, setDoc] = useState(() => C.clone(store.stats[docId]) || newDoc(matchId, playerId));
@@ -77,15 +77,6 @@
     const tab = tabRaw === "bilan" || (Number.isInteger(tabRaw) && tabRaw >= 1 && tabRaw <= nSets) ? tabRaw : 1;
     const [undo, setUndo] = useState([]);
     const [tipOff, setTipOff] = useState(() => lsGet("asvp-stator-tip2", false));
-    const [exporting, setExporting] = useState(false);
-    const exportSheet = async () => {
-      setExporting(true);
-      try {
-        const res = await root.StatorIO.exportPlayer(m, q.name(playerId), docRef.current);
-        U.toast(res === "saved" ? "Fiche Excel prête." : res === "declined" ? "Téléchargement annulé." : "Téléchargement impossible dans cette vue.");
-      } catch (e) { U.toast("Impossible de préparer le fichier : vérifie ta connexion."); }
-      setExporting(false);
-    };
 
     // Si la fiche arrive de la base après l’ouverture et qu’on n’a encore rien touché, on la reprend.
     useEffect(() => {
@@ -95,7 +86,7 @@
         docRef.current = c; setDoc(c);
       }
     }, [store.v]);
-    useEffect(() => { lsSet("asvp-stator-tab-" + docId, tab); }, [tab]);
+    useEffect(() => { lsSet("asvp-stator-tab-" + docId, tab); if (onTab) onTab(tab); }, [tab]);
     useEffect(() => () => api.flush(), []);
 
     const readOnly = store.readOnly;
@@ -250,14 +241,6 @@
             <${TextField} id="b-cp" label="Les +" hint="Ce que l’équipe a bien fait" value=${doc.bilan.cp || ""} onInput=${(v) => setBilan("cp", v)} placeholder="Ex. : nos services les ont mis en difficulté" />
             <${TextField} id="b-cm" label="Les −" hint="Ce que l’équipe doit corriger" value=${doc.bilan.cm || ""} onInput=${(v) => setBilan("cm", v)} placeholder="Ex. : réception brouillonne sur les séries adverses" />
           </section>
-          <section class="card export-card">
-            <h3 class="h-sec">Excel du coach</h3>
-            <p class="muted small">Le coach remplit encore son fichier ? Télécharge la fiche de ${q.name(playerId)} au même format, puis colle-la dans son onglet en deux copier-coller.</p>
-            <div class="row-btns">
-              <button class="btn dark" onClick=${exportSheet} disabled=${exporting}><${Icon} name="down" size=${18} />${exporting ? "Préparation…" : "Télécharger la fiche Excel"}</button>
-              <button class="btn ghost" onClick=${() => go({ view: "tuto", anchor: "coach" })}>Comment l’ajouter ?</button>
-            </div>
-          </section>
           </div>
           </div>
         `}
@@ -280,9 +263,71 @@
     </div>`;
   }
 
-  /* Écran de saisie : choix du joueur et lien vers la vidéo du match (ouverte dans un nouvel onglet). */
+  /* ---------- Vidéo dans la saisie ---------- */
+  // Playlist (une vidéo par set) : le lecteur YouTube officiel sait se placer sur la n-ième vidéo
+  // (le paramètre « index » d’un lien intégré est ignoré par YouTube).
+  let ytApi = null;
+  function loadYouTubeApi() {
+    if (ytApi) return ytApi;
+    ytApi = new Promise((resolve, reject) => {
+      if (root.YT && root.YT.Player) { resolve(root.YT); return; }
+      const prev = root.onYouTubeIframeAPIReady;
+      root.onYouTubeIframeAPIReady = () => { try { if (prev) prev(); } catch (e) { /* autre lecteur */ } resolve(root.YT); };
+      const s = document.createElement("script");
+      s.src = "https://www.youtube.com/iframe_api";
+      s.async = true;
+      s.onerror = () => { ytApi = null; reject(new Error("YouTube injoignable")); };
+      document.head.appendChild(s);
+    });
+    return ytApi;
+  }
+  function PlaylistPlayer({ list, index }) {
+    const box = useRef(null), player = useRef(null), ready = useRef(false), idx = useRef(index);
+    const [failed, setFailed] = useState(false);
+    idx.current = index;
+    useEffect(() => {
+      let dead = false;
+      loadYouTubeApi().then((YT) => {
+        if (dead || !box.current) return;
+        const el = document.createElement("div");
+        box.current.appendChild(el);
+        player.current = new YT.Player(el, {
+          host: "https://www.youtube-nocookie.com", width: "100%", height: "100%",
+          playerVars: { listType: "playlist", list, rel: 0, playsinline: 1 },
+          events: { onReady: (e) => { ready.current = true; e.target.cuePlaylist({ listType: "playlist", list, index: idx.current }); } },
+        });
+      }).catch(() => { if (!dead) setFailed(true); });
+      return () => {
+        dead = true;
+        try { if (player.current) player.current.destroy(); } catch (e) { /* déjà détruit */ }
+        player.current = null; ready.current = false;
+        if (box.current) box.current.textContent = "";
+      };
+    }, [list]);
+    useEffect(() => { if (ready.current && player.current) player.current.cuePlaylist({ listType: "playlist", list, index }); }, [index]);
+    if (failed) return html`<p class="vp-msg">Lecteur YouTube indisponible : ouvre la vidéo dans un nouvel onglet.</p>`;
+    return html`<div class="vp-frame" ref=${box}></div>`;
+  }
+  function VideoPanel({ src, n }) {
+    if (!src) return html`<div class="video-panel"><p class="vp-msg">Pas de vidéo pour le set ${n}.</p></div>`;
+    return html`<div class="video-panel"><div class="vp-in">
+      ${src.kind === "playlist" ? html`<${PlaylistPlayer} list=${src.list} index=${src.index} />`
+        : src.embed ? html`<iframe class="vp-frame" key=${src.embed} src=${src.embed} title="Vidéo du match" allow="encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>`
+        : html`<p class="vp-msg">Ce lien n’est pas une vidéo YouTube : ouvre-le dans un nouvel onglet.</p>`}
+    </div></div>`;
+  }
+
+  /* Écran de saisie : choix du joueur, et vidéo du set (dans l’app ou masquée), qui reste quand on change de joueur. */
   function Entry({ matchId, playerId, go, onHelp }) {
     const m = store.matches[matchId];
+    const [videoOn, setVideoOn] = useState(() => lsGet("asvp-stator-video", false));
+    const [tab, setTabNow] = useState(1);
+    const wrap = useRef(null);
+    // La vidéo reste visible sous le bandeau pendant qu’on fait défiler les cases.
+    useEffect(() => {
+      const band = wrap.current && wrap.current.querySelector(".entry-band");
+      if (band) wrap.current.style.setProperty("--band-h", band.offsetHeight + "px");
+    });
     useEffect(() => { // écran allumé pendant le comptage
       let lock = null;
       try { if (navigator.wakeLock) navigator.wakeLock.request("screen").then((l) => { lock = l; }).catch(() => {}); } catch (e) { /* refusé */ }
@@ -290,15 +335,27 @@
     }, []);
     if (!m) return html`<div class="page"><p class="empty-state">Ce match n’existe plus.</p></div>`;
 
-    const videoCtl = m.video
-      ? html`<a class="btn sm on-band-ghost video-btn" href=${m.video} target="_blank" rel="noopener noreferrer"><${Icon} name="play" size=${16} /><span>Vidéo</span></a>`
+    const hasVideo = m.videoKind === "lien" || m.videoKind === "sets";
+    const n = Number.isInteger(tab) ? tab : 1; // onglet Bilan : la vidéo du set 1 (ou du match)
+    const src = hasVideo ? U.videoForSet(m, n) : null;
+    const anySet = hasVideo && (m.videoKind === "sets" || (src && src.perSet));
+    const pick = (on) => { setVideoOn(on); lsSet("asvp-stator-video", on); };
+    const videoCtl = hasVideo
+      ? html`<div class="video-ctl">
+          <select class="video-sel" aria-label="Vidéo" value=${videoOn ? "on" : "off"} onChange=${(e) => pick(e.target.value === "on")}>
+            <option value="off">Vidéo masquée</option>
+            <option value="on">${anySet ? "Vidéo du set " + n : "Vidéo du match"}</option>
+          </select>
+          ${src && src.open ? html`<a class="icon-btn on-band" href=${src.open} target="_blank" rel="noopener noreferrer" aria-label="Ouvrir la vidéo sur YouTube" title="Ouvrir sur YouTube"><${Icon} name="play" size=${16} /></a>` : null}
+        </div>`
       : m.videoKind === "discord"
         ? html`<span class="video-chip video-btn" title=${m.videoNote || "Fichier vidéo enregistré sur Discord"}><${Icon} name="play" size=${15} /><span>Vidéo sur Discord</span></span>`
         : null;
     const onSwitch = (id) => go({ view: "entry", matchId, playerId: id });
 
-    return html`<div class="entry">
-      <${SheetEditor} key=${playerId} m=${m} playerId=${playerId} go=${go} onHelp=${onHelp} onSwitch=${onSwitch} videoCtl=${videoCtl} />
+    return html`<div class="entry" ref=${wrap}>
+      ${hasVideo && videoOn ? html`<${VideoPanel} src=${src} n=${n} />` : null}
+      <${SheetEditor} key=${playerId} m=${m} playerId=${playerId} go=${go} onHelp=${onHelp} onSwitch=${onSwitch} videoCtl=${videoCtl} onTab=${setTabNow} />
     </div>`;
   }
 

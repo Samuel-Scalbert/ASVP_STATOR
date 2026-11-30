@@ -223,10 +223,9 @@
       return html`<div class="page">
         <section class="card onboard">
           <h1 class="h-page">Bienvenue sur ${C.TEAM.app}</h1>
-          <p>Les stats de match de l’équipe, saisies en quelques minutes sur téléphone, sans tableur. Pour commencer, ajoute l’effectif ou importe un fichier Excel de match : les ${C.g("joueurs", "joueuses")} seront ${C.g("repris", "reprises")} automatiquement.</p>
+          <p>Les stats de match de l’équipe, saisies en quelques minutes sur téléphone, sans tableur. Pour commencer, ajoute l’effectif.</p>
           <div class="row-btns">
-            <button class="btn primary" onClick=${() => openSheet({ type: "import" })}><${Icon} name="up" size=${18} />Importer un Excel de match</button>
-            <button class="btn ghost" onClick=${() => go({ view: "team" })}>Saisir l’effectif</button>
+            <button class="btn primary" onClick=${() => go({ view: "team" })}>Saisir l’effectif</button>
           </div>
         </section>
       </div>`;
@@ -235,7 +234,6 @@
       <div class="page-head">
         <div><h1 class="h-page">Matchs</h1>${list.length ? html`<p class="muted">${plural(list.length, "match joué", "matchs joués")}, du plus récent au plus ancien.</p>` : null}</div>
         <div class="row-btns">
-          ${!store.readOnly && html`<button class="btn ghost sm" onClick=${() => openSheet({ type: "import" })}><${Icon} name="up" size=${16} />Importer</button>`}
           ${!store.readOnly && html`<button class="btn dark sm" onClick=${() => go({ view: "newmatch" })}><${Icon} name="plus" size=${16} />Nouveau match</button>`}
         </div>
       </div>
@@ -249,7 +247,7 @@
       <div class="home-layout">
         <div class="hl-first">${first ? html`<${MatchCard} m=${first} me=${me} go=${go} openSheet=${openSheet} featured />` : html`<section class="card empty-state">
           <h2 class="h-sec">Aucun match joué pour l’instant</h2>
-          <p>Ajoute le prochain match dans le calendrier, ou importe un ancien fichier Excel pour retrouver la saison.</p>
+          <p>Ajoute le prochain match dans le calendrier.</p>
         </section>`}</div>
         <aside class="hl-cal" aria-label="Calendrier des matchs"><${Calendar} go=${go} openSheet=${openSheet} /></aside>
         ${rest.length ? html`<div class="hl-rest">${rest.map((m) => html`<${MatchCard} key=${m.id} m=${m} me=${me} go=${go} openSheet=${openSheet} />`)}</div>` : null}
@@ -274,6 +272,8 @@
     const [video, setVideo] = useState(m ? m.video || "" : "");
     const [videoKind, setVideoKind] = useState(m ? m.videoKind || (m.video ? "lien" : "") : "");
     const [videoNote, setVideoNote] = useState(m ? m.videoNote || "" : "");
+    const [setVideos, setSetVideos] = useState(() => { const v = (m && m.setVideos) || []; return [0, 1, 2, 3, 4].map((i) => v[i] || ""); });
+    const [setLinks, setSetLinks] = useState(() => Math.max(3, ((m && m.setVideos) || []).length, C.matchSetCount(m || {})));
     const [noData, setNoData] = useState(m ? !!m.noData : !!p.noData);
     const [squad, setSquad] = useState(() => (m && Array.isArray(m.squad) && m.squad.length ? m.squad.slice() : activeIds));
     const init = C.matchSets(m || {});
@@ -302,11 +302,17 @@
       if (noData && !sets.length && !res) { setErr("Renseigne le score : le détail des sets, ou au moins le résultat en sets."); return; }
       if (!upcoming && !noData && choices.length && !squad.length) { setErr(C.g("Coche au moins un joueur du match.", "Coche au moins une joueuse du match.")); return; }
       if (!noData && videoKind === "lien" && !/^https?:\/\//i.test(video.trim())) { setErr("Colle le lien complet de la vidéo, qui commence par https://"); return; }
+      const perSet = setVideos.slice(0, setLinks).map((x) => x.trim());
+      if (!noData && videoKind === "sets") {
+        if (!video.trim() && !perSet.some(Boolean)) { setErr("Colle la playlist, ou au moins le lien d’un set."); return; }
+        if ([video.trim()].concat(perSet).some((x) => x && !/^https?:\/\//i.test(x))) { setErr("Les liens doivent commencer par https://"); return; }
+      }
       const order = roster.map((x) => x.id);
       const doc = Object.assign({}, m || { id: C.uid("m-"), createdAt: new Date().toISOString() }, {
         opponent: opp.trim(), date, time, venue, competition: comp.trim(), sets: upcoming ? [] : sets, result: res, noData,
         videoKind: noData ? "" : videoKind,
-        video: !noData && videoKind === "lien" ? video.trim() : "",
+        video: !noData && (videoKind === "lien" || videoKind === "sets") ? video.trim() : "",
+        setVideos: !noData && videoKind === "sets" ? perSet : [],
         videoNote: !noData && videoKind === "discord" ? videoNote.trim() : "",
         squad: noData ? [] : squad.slice().sort((a, b) => order.indexOf(a) - order.indexOf(b)), updatedAt: new Date().toISOString(),
       });
@@ -373,10 +379,20 @@
       ${noData ? null : squadFields}
       ${!noData && html`<fieldset class="field"><legend><b>Vidéo du match</b><small>Facultatif</small></legend>
         <div class="seg-ctl" role="group" aria-label="Vidéo du match">
-          ${[["", "Aucune"], ["lien", "Lien YouTube"], ["discord", "Fichier sur Discord"]].map(([k, l]) => html`<button type="button" key=${k || "aucune"} class=${videoKind === k ? "on" : ""} aria-pressed=${videoKind === k} onClick=${() => { setVideoKind(k); setErr(""); }}>${l}</button>`)}
+          ${[["", "Aucune"], ["lien", "Match entier"], ["sets", "Une vidéo par set"], ["discord", "Fichier sur Discord"]].map(([k, l]) => html`<button type="button" key=${k || "aucune"} class=${videoKind === k ? "on" : ""} aria-pressed=${videoKind === k} onClick=${() => { setVideoKind(k); setErr(""); }}>${l}</button>`)}
         </div>
         ${videoKind === "lien" && html`<input id="f-video" type="url" inputmode="url" aria-label="Lien de la vidéo" value=${video} onInput=${(e) => { setVideo(e.target.value); setErr(""); }} placeholder="https://youtu.be/…" autocomplete="off" />
-          ${video.trim() && /^https?:\/\//i.test(video.trim()) && !U.youtubeEmbed(video) ? html`<small class="warn">Ce lien n’est pas reconnu comme une vidéo YouTube : il s’ouvrira simplement dans un nouvel onglet.</small>` : null}`}
+          ${U.youtubeList(video) && !U.youtubeEmbed(video) ? html`<small class="warn">C’est une playlist : si elle a une vidéo par set, choisis plutôt « Une vidéo par set » (la saisie montrera la vidéo du bon set).</small>`
+            : video.trim() && /^https?:\/\//i.test(video.trim()) && !U.youtubeEmbed(video) ? html`<small class="warn">Ce lien n’est pas reconnu comme une vidéo YouTube : il s’ouvrira simplement dans un nouvel onglet.</small>` : null}`}
+        ${videoKind === "sets" && html`<div class="set-videos">
+          <label for="f-video-pl"><b>Playlist YouTube</b><small>une vidéo par set, dans l’ordre (la vidéo du set 1 en premier)</small></label>
+          <input id="f-video-pl" type="url" inputmode="url" value=${video} onInput=${(e) => { setVideo(e.target.value); setErr(""); }} placeholder="https://youtube.com/playlist?list=…" autocomplete="off" />
+          ${video.trim() && !U.youtubeList(video) ? html`<small class="warn">Ce lien n’est pas une playlist YouTube : colle plutôt un lien par set ci-dessous.</small>` : null}
+          <p class="muted small">Ou un lien par set (il passe avant la playlist pour ce set) :</p>
+          ${Array.from({ length: setLinks }, (_, i) => html`<div class="set-video-row" key=${i}><label for=${"f-sv-" + i}>Set ${i + 1}</label>
+            <input id=${"f-sv-" + i} type="url" inputmode="url" value=${setVideos[i]} onInput=${(e) => { const v = setVideos.slice(); v[i] = e.target.value; setSetVideos(v); setErr(""); }} placeholder="https://youtu.be/…" autocomplete="off" /></div>`)}
+          ${setLinks < 5 ? html`<button type="button" class="btn ghost sm" onClick=${() => setSetLinks(setLinks + 1)}><${Icon} name="plus" size=${14} />Set ${setLinks + 1}</button>` : null}
+        </div>`}
         ${videoKind === "discord" && html`<input id="f-video-note" aria-label="Nom du fichier sur Discord" value=${videoNote} onInput=${(e) => setVideoNote(e.target.value)} placeholder=${"Nom du fichier (facultatif), ex. : " + C.slug(q.us()) + "-match.mp4"} autocomplete="off" />
           <small class="muted">La vidéo est un fichier enregistré sur Discord : l’app garde seulement cette mention.</small>`}
       </fieldset>`}
@@ -772,7 +788,6 @@
   }
   function MatchView({ matchId, me, go, openSheet, sub, setSub }) {
     const m = store.matches[matchId];
-    const [busy, setBusy] = useState(false);
     if (!m) return html`<div class="page"><section class="card empty-state"><p>Ce match n’existe plus.</p><button class="btn ghost" onClick=${() => go({ view: "home" })}>Retour aux matchs</button></section></div>`;
     if (q.isUpcoming(m)) return html`<${root.StatorPrep.Upcoming} m=${m} go=${go} openSheet=${openSheet} />`;
     const off = !C.matchResult(m) && root.StatorLeague ? root.StatorLeague.officialFor(m) : null;
@@ -783,14 +798,6 @@
     const adoptOfficial = () => {
       api.saveMatch(Object.assign({}, m, { sets: off.sets, result: null, updatedAt: new Date().toISOString() }));
       U.toast("Score officiel enregistré dans le match.");
-    };
-    const doExport = async () => {
-      setBusy(true);
-      try {
-        const res = await root.StatorIO.exportMatch(m);
-        U.toast(res === "saved" ? "Fichier Excel prêt." : res === "declined" ? "Téléchargement annulé." : "Téléchargement impossible dans cette vue.");
-      } catch (e) { U.toast("Impossible de préparer l’Excel : vérifie ta connexion."); }
-      setBusy(false);
     };
     const tabs = m.noData ? [["avant", "Avant-match"], ["synthese", "Score"]]
       : [["avant", "Avant-match"], ["synthese", "Synthèse"], ["joueurs", C.g("Joueurs", "Joueuses")], ["bilans", "Bilans"]];
@@ -813,11 +820,9 @@
         <div class="match-actions">
           ${!store.readOnly && !m.noData && !m.closed && html`<button class="btn primary sm" onClick=${() => go(entryRoute(m, me))}>Saisir les stats</button>`}
           ${off && !store.readOnly ? html`<button class="btn on-band-ghost sm" onClick=${adoptOfficial}><${Icon} name="check" size=${16} />Enregistrer le score officiel</button>` : null}
-          ${m.video && html`<a class="btn on-band-ghost sm" href=${m.video} target="_blank" rel="noopener noreferrer"><${Icon} name="play" size=${16} />Vidéo YouTube</a>`}
+          ${(m.video || (m.setVideos || []).find(Boolean)) && html`<a class="btn on-band-ghost sm" href=${m.video || (m.setVideos || []).find(Boolean)} target="_blank" rel="noopener noreferrer"><${Icon} name="play" size=${16} />${m.videoKind === "sets" ? "Vidéos YouTube" : "Vidéo YouTube"}</a>`}
           ${m.videoKind === "discord" && html`<span class="video-chip" title=${m.videoNote || ""}><${Icon} name="play" size=${15} />Vidéo : fichier sur Discord${m.videoNote ? " · " + m.videoNote : ""}</span>`}
           ${!store.readOnly && !m.noData && html`<button class="btn on-band-ghost sm" onClick=${toggleClosed}><${Icon} name=${m.closed ? "undo" : "check"} size=${16} />${m.closed ? "Rouvrir la saisie" : "Marquer terminé"}</button>`}
-          ${!store.readOnly && !m.noData && html`<button class="btn on-band-ghost sm" onClick=${() => openSheet({ type: "excel-merge", m })}><${Icon} name="up" size=${16} />Compléter avec l’Excel</button>`}
-          ${!m.noData && html`<button class="btn on-band-ghost sm" onClick=${doExport} disabled=${busy}><${Icon} name="down" size=${16} />${busy ? "Préparation…" : "Excel"}</button>`}
           ${!store.readOnly && html`<button class="btn on-band-ghost sm" onClick=${() => openSheet({ type: "match-form", m })}><${Icon} name="edit" size=${16} />Modifier</button>`}
           ${!store.readOnly && html`<button class="btn on-band-ghost sm" onClick=${() => openSheet({ type: "delete", m })} aria-label="Supprimer le match"><${Icon} name="trash" size=${16} /></button>`}
         </div>
@@ -852,18 +857,9 @@
     return html`<span class=${cx("nodata-badge", sm && "sm")} title="Pas de vidéo : score seulement">NO VIDEO / NO DATA</span>`;
   }
   function PlayerDetail({ p, m }) {
-    const [busy, setBusy] = useState(false);
     const doc = q.doc(m.id, p.id);
     const sets = C.setsArray(doc);
     const b = (doc && doc.bilan) || {};
-    const download = async () => {
-      setBusy(true);
-      try {
-        const res = await root.StatorIO.exportPlayer(m, p.name, doc);
-        U.toast(res === "saved" ? "Fiche Excel prête." : res === "declined" ? "Téléchargement annulé." : "Téléchargement impossible dans cette vue.");
-      } catch (e) { U.toast("Impossible de préparer le fichier : vérifie ta connexion."); }
-      setBusy(false);
-    };
     const resolve = (accept) => {
       if (!doc || store.readOnly) return;
       api.saveStats(U.resolveExcel(doc, accept), true);
@@ -871,10 +867,6 @@
     };
     return html`<div>
       ${doc && html`<${U.ExcelConflict} excel=${doc.excel} sets=${doc.sets} bilan=${doc.bilan} who=${p.name} disabled=${store.readOnly} onAccept=${() => resolve(true)} onKeep=${() => resolve(false)} />`}
-      <div class="row-btns detail-actions">
-        <button class="btn ghost sm" onClick=${download} disabled=${busy}><${Icon} name="down" size=${16} />${busy ? "Préparation…" : "Fiche Excel de " + p.name}</button>
-        <span class="muted small">À coller dans son onglet de l’Excel du coach (voir le Tuto).</span>
-      </div>
       <${Recap} sets=${sets} />
       ${C.hasBilan(doc) && html`<section class="perso">
         ${b.pp && html`<p><span class="tag plus">+</span>${b.pp}</p>`}${b.pm && html`<p><span class="tag minus">−</span>${b.pm}</p>`}

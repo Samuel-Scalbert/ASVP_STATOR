@@ -15,7 +15,7 @@ from .referentiel import field_ids
 
 ID_RE = re.compile(r"^[A-Za-z0-9_\-.~:@+]{1,170}$")
 VENUES = {"", "dom", "ext"}
-VIDEO_KINDS = {"", "lien", "discord"}
+VIDEO_KINDS = {"", "lien", "sets", "discord"}  # lien : le match entier (ou une playlist) ; sets : une vidéo par set
 TIME_RE = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
 SOURCES = {"app", "excel"}
 
@@ -82,6 +82,7 @@ def match_doc(m: Match) -> dict:
         "noData": bool(m.no_data),
         "videoKind": m.video_kind or ("lien" if m.video_url else ""),
         "videoNote": m.video_note or "",
+        "setVideos": json.loads(m.set_videos) if m.set_videos else [],
         "closed": bool(m.closed),
         "sets": [{"a": s.asvp, "o": s.opp} for s in m.set_scores],
         "result": result, "source": m.source or "",
@@ -337,8 +338,21 @@ def save_match(match_id: str, doc: dict) -> Match:
         raise InvalidData("Type de vidéo invalide.")
     if kind == "lien" and not re.match(r"^https?://", video):
         raise InvalidData("Le lien de la vidéo doit commencer par http:// ou https://.")
+    set_videos = (doc.get("setVideos") or []) if kind == "sets" else []
+    if kind == "sets":
+        # Une vidéo par set : un lien par set, et/ou une playlist YouTube (une vidéo par set, dans l'ordre).
+        if not isinstance(set_videos, list) or len(set_videos) > 5:
+            raise InvalidData("Vidéos des sets : 5 au plus.")
+        set_videos = [str(v or "").strip()[:300] for v in set_videos]
+        if any(v and not re.match(r"^https?://", v) for v in set_videos + [video]):
+            raise InvalidData("Les liens des vidéos doivent commencer par http:// ou https://.")
+        while set_videos and not set_videos[-1]:
+            set_videos.pop()
+        if not video and not set_videos:
+            raise InvalidData("Donne la playlist ou au moins le lien d'un set.")
     m.video_kind = kind
-    m.video_url = video[:300] if kind == "lien" else ""
+    m.video_url = video[:300] if kind in ("lien", "sets") else ""
+    m.set_videos = json.dumps(set_videos) if set_videos else ""
     m.video_note = str(doc.get("videoNote") or "").strip()[:200] if kind == "discord" else ""
     m.closed = doc.get("closed") is True
     squad = doc.get("squad") or []

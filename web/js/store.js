@@ -7,7 +7,7 @@
   const C = root.StatorCore;
   const LS_DATA = "asvp-stator-data-v1";
   // Niveau d’API attendu du serveur (voir API_LEVEL dans stator/__init__.py).
-  const API_LEVEL = 11;
+  const API_LEVEL = 12;
   const COLS = ["matches", "stats"];
 
   /* Les équipes partagent le même site, donc le même stockage du navigateur : chaque équipe autre que l’ASVP

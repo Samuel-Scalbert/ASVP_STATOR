@@ -237,3 +237,19 @@ def test_consignes_for_some_roles(team):
     # Rangés dans l'ordre du référentiel ; une liste vide n'est pas enregistrée.
     assert r.get_json()["consignes"] == [{"text": "Bloc ligne sur leur 4", "level": 1, "roles": ["central", "libero"]},
                                          {"text": "Enjoy", "level": 0}]
+
+
+def test_match_video_per_set(team):
+    base = {"opponent": "EUX", "date": "2026-11-21", "squad": []}
+    pl = "https://www.youtube.com/playlist?list=PLabc"
+    # Une vidéo par set : playlist et/ou un lien par set (les vides de la fin sont retirés).
+    r = team.put("/api/matches/m-v", json=dict(base, videoKind="sets", video=pl, setVideos=["", "https://youtu.be/abcdefghijk", ""]))
+    assert r.status_code == 200
+    m = r.get_json()
+    assert (m["videoKind"], m["video"], m["setVideos"]) == ("sets", pl, ["", "https://youtu.be/abcdefghijk"])
+    # Match entier : pas de vidéos par set gardées.
+    m = team.put("/api/matches/m-v", json=dict(base, videoKind="lien", video="https://youtu.be/zzzzzzzzzzz", setVideos=["https://x.example"])).get_json()
+    assert (m["videoKind"], m["setVideos"]) == ("lien", [])
+    for bad in (dict(videoKind="sets", video="", setVideos=["", ""]), dict(videoKind="sets", video="", setVideos=["ftp://x"]),
+                dict(videoKind="sets", video="", setVideos=["https://a"] * 6)):
+        assert team.put("/api/matches/m-v", json=dict(base, **bad)).status_code == 400
