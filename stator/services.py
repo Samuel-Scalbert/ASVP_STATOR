@@ -325,6 +325,25 @@ def _schema_text(value, n: int, what: str) -> str:
     return value.strip()
 
 
+def _schema_attacks(value, keys: set[str], n_opp: int) -> list[dict]:
+    """Attaques d'un schéma avancé : nom, point de chute du ballon, joueur qui doit le prendre, attaquant d'origine."""
+    if not isinstance(value, list) or len(value) > 12:
+        raise InvalidData("Schéma : 12 attaques au plus.")
+    out = []
+    for a in value:
+        if not isinstance(a, dict):
+            raise InvalidData("Attaque invalide.")
+        name = _schema_text(a.get("name"), 40, "Nom d'une attaque")
+        if not name:
+            raise InvalidData("Chaque attaque doit avoir un nom.")
+        owner = a.get("owner") or ""
+        if owner and owner not in keys:
+            raise InvalidData("Attaque : joueur absent du schéma.")
+        opp = _int(a.get("opp") or 0, "Attaquant d'une attaque", 0, max(0, n_opp - 1))
+        out.append({"name": name, "to": _point(a.get("to")), "owner": owner, **({"opp": opp} if opp else {})})
+    return out
+
+
 def _schemas(value, roles: set[str]) -> list[dict]:
     """Schémas types du coach : nom, catégorie, rotation (0 = toutes), commentaire, joueurs, zones, attaquants adverses."""
     if not isinstance(value, list) or len(value) > SCHEMAS_MAX:
@@ -354,7 +373,10 @@ def _schemas(value, roles: set[str]) -> list[dict]:
             if role and role not in roles:
                 raise InvalidData(f"Schéma : poste inconnu ({role}).")
             keys.add(p["k"])
-            clean_players.append({"k": p["k"], "role": role, "x": _coord(p.get("x"), *SCHEMA_X), "y": _coord(p.get("y"), *SCHEMA_Y)})
+            item = {"k": p["k"], "role": role, "x": _coord(p.get("x"), *SCHEMA_X), "y": _coord(p.get("y"), *SCHEMA_Y)}
+            if p.get("from") is not None:  # déplacement : d'où part le joueur (position d'attente) vers sa place
+                item["from"] = _point(p["from"])
+            clean_players.append(item)
         zones = s.get("zones") or []
         if not isinstance(zones, list) or len(zones) > 16:
             raise InvalidData("Schéma : 16 zones au plus.")
@@ -366,13 +388,26 @@ def _schemas(value, roles: set[str]) -> list[dict]:
             owner = z.get("owner") or ""
             if owner and owner not in keys:
                 raise InvalidData("Zone : rattachée à un joueur absent du schéma.")
-            clean_zones.append({"pts": [_point(pt) for pt in pts], "owner": owner, "text": _schema_text(z.get("text"), 120, "Consigne d'une zone")})
+            level = z.get("level") or 0  # priorité de la consigne, comme les consignes de match : 1 essentiel … 3 bon à savoir
+            if isinstance(level, bool) or level not in LEVELS:
+                raise InvalidData("Zone : priorité de 1 à 3, ou aucune (0).")
+            item = {"pts": [_point(pt) for pt in pts], "owner": owner, "text": _schema_text(z.get("text"), 120, "Consigne d'une zone")}
+            if level:
+                item["level"] = level
+            if z.get("prio") is True:  # prioritaire sur les balles entre deux zones
+                item["prio"] = True
+            clean_zones.append(item)
         opp = s.get("opp") or []
         if not isinstance(opp, list) or len(opp) > 3:
             raise InvalidData("Schéma : 3 attaquants adverses au plus.")
         out.append({"id": sid, "name": name, "cat": cat, "rot": _int(s.get("rot") or 0, "Rotation", 0, 6),
                     "note": _schema_text(s.get("note"), CONSIGNE_MAX, "Commentaire du schéma"),
-                    "players": clean_players, "zones": clean_zones, "opp": [_point(pt) for pt in opp]})
+                    "players": clean_players, "zones": clean_zones, "opp": [_point(pt) for pt in opp],
+                    # Couloirs d'attaque et ombre du mur dessinés depuis l'attaquant adverse : affichés sauf si le coach les retire.
+                    **({"lanes": False} if s.get("lanes") is False else {}),
+                    # Mode avancé : déplacements, couloirs, priorités, attaques. Un schéma simple n'a que positions et zones.
+                    **({"adv": True} if s.get("adv") is True else {}),
+                    **({"attacks": _schema_attacks(s.get("attacks"), keys, len(opp))} if s.get("attacks") else {})})
     return out
 
 

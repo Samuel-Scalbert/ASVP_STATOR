@@ -338,3 +338,29 @@ def test_schemas_rejected(team):
     for s in bad:
         assert team.put("/api/config", json={"roster": roster, "schemas": [s]}).status_code == 400, s
     assert team.put("/api/config", json={"roster": roster, "schemas": [SCHEMA, SCHEMA]}).status_code == 400
+
+
+def test_schemas_moves_priorities_and_lanes(team):
+    roster = team.get("/api/state").get_json()["config"]["roster"]
+    s = dict(SCHEMA, lanes=False,
+             players=[dict(SCHEMA["players"][0], **{"from": [1.5, 0.5]}), SCHEMA["players"][1]],
+             zones=[dict(SCHEMA["zones"][0], level=1, prio=True)])
+    assert team.put("/api/config", json={"roster": roster, "schemas": [s]}).status_code == 200
+    got = team.get("/api/state").get_json()["config"]["schemas"][0]
+    assert got["lanes"] is False and got["players"][0]["from"] == [1.5, 0.5]
+    assert got["zones"][0]["level"] == 1 and got["zones"][0]["prio"] is True
+    for bad in (dict(s, zones=[dict(SCHEMA["zones"][0], level=4)]),
+                dict(s, players=[dict(SCHEMA["players"][0], **{"from": [40, 0]})])):
+        assert team.put("/api/config", json={"roster": roster, "schemas": [bad]}).status_code == 400
+
+
+def test_schemas_advanced_mode_and_attacks(team):
+    roster = team.get("/api/state").get_json()["config"]["roster"]
+    attack = {"name": "Grande diag", "to": [0.6, 8.4], "owner": "a"}
+    s = dict(SCHEMA, adv=True, attacks=[attack])
+    assert team.put("/api/config", json={"roster": roster, "schemas": [s]}).status_code == 200
+    got = team.get("/api/state").get_json()["config"]["schemas"][0]
+    assert got["adv"] is True and got["attacks"] == [attack]
+    for bad in (dict(s, attacks=[dict(attack, owner="zz")]), dict(s, attacks=[dict(attack, name="")]),
+                dict(s, attacks=[dict(attack, opp=1)]), dict(s, attacks=[attack] * 13)):
+        assert team.put("/api/config", json={"roster": roster, "schemas": [bad]}).status_code == 400

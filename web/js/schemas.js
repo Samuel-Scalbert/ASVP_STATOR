@@ -34,45 +34,82 @@
   const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
   const fix = (x, y) => [snap(clamp(x, LIM.x0, LIM.x1)), snap(clamp(y, LIM.y0, LIM.y1))];
 
-  /* Un nouveau schéma part d’une défense type, sur une attaque adverse de leur poste 4 (notre côté droit) :
-     bloc à deux (pointu et central), le R4 avant descend pour la petite diagonale, le passeur en 1 prend la ligne,
-     le libéro en 6 le fond et la feinte derrière le bloc, le R4 arrière la grande diagonale. Les zones couvrent
-     tout le terrain sans se chevaucher ; le coach déplace et déforme tout ça à sa façon. */
-  const START = [
-    { role: "r4", x: 2, y: 3, text: "Petite diagonale et feinte", pts: [[0, 0], [4.5, 0], [4.5, 3.8], [0, 4.8]] },
-    { role: "central", x: 6.1, y: 0.5, text: "Bloc : ferme sur l’aile", pts: [[4.5, 0], [6.6, 0], [6.6, 1], [4.5, 1]] },
-    { role: "pointu", x: 7.7, y: 0.5, text: "Bloc : pose le bloc", pts: [[6.6, 0], [9, 0], [9, 1], [6.6, 1]] },
-    { role: "r4", x: 1.3, y: 7.2, text: "Grande diagonale", pts: [[0, 4.8], [4.5, 3.8], [3.6, 6], [3.4, 9], [0, 9]] },
-    { role: "libero", x: 5.1, y: 7.6, text: "Fond et feinte derrière le bloc", pts: [[4.5, 1], [6.6, 1], [6.8, 9], [3.4, 9], [3.6, 6], [4.5, 3.8]] },
-    { role: "passeur", x: 8.1, y: 6.8, text: "Ligne", pts: [[6.6, 1], [9, 1], [9, 9], [6.8, 9]] },
-  ];
-  function defenseLayout() {
-    const players = START.map((p, i) => ({ k: "p" + (i + 1), role: p.role, x: p.x, y: p.y }));
-    return { players, zones: START.map((p, i) => ({ pts: p.pts.map((q) => q.slice()), owner: players[i].k, text: p.text })) };
-  }
-
-  /* Placement réglementaire d’une rotation, en 5-1 : en P1, de la zone 1 à la zone 6, passeur, R4, central, pointu,
-     R4, central (le passeur suivi d’un R4 ; le pointu face au passeur). En Pk le passeur est en zone k, et chacun a
-     tourné avec lui. Le libéro remplace le central de la ligne arrière. Chaque joueur est au centre de sa zone, et sa
-     zone de responsabilité est sa case du terrain : avants de 0 à 3 m, arrières de 3 à 9 m. */
+  /* Ordre du 5-1 : en P1, de la zone 1 à la zone 6, passeur, R4, central, pointu, R4, central (le passeur suivi d’un
+     R4 ; le pointu face au passeur). En Pk le passeur est en zone k, et chacun a tourné avec lui. Le libéro remplace
+     le central de la ligne arrière. Un joueur garde la même clé (p1 à p6, sa place dans l’ordre) d’une rotation à
+     l’autre et d’un modèle à l’autre. */
   const ORDER = ["passeur", "r4", "central", "pointu", "r4", "central"];
-  const ZONE_COL = { 4: 0, 3: 1, 2: 2, 5: 0, 6: 1, 1: 2 };
   const isFront = (z) => z >= 2 && z <= 4;
-  function rotationLayout(r) {
-    const rot = r >= 1 && r <= 6 ? r : 1, players = [], zones = [];
-    [4, 3, 2, 5, 6, 1].forEach((z) => {
-      const i = (((z - rot) % 6) + 6) % 6; // place du joueur dans l’ordre de P1 : il garde la même clé d’une rotation à l’autre
-      const role = ORDER[i] === "central" && !isFront(z) ? "libero" : ORDER[i];
-      const x0 = ZONE_COL[z] * 3, y0 = isFront(z) ? 0 : 3, y1 = isFront(z) ? 3 : 9;
-      players.push({ k: "p" + (i + 1), role, x: x0 + 1.5, y: isFront(z) ? 1.5 : 6 });
-      zones.push({ pts: [[x0, y0], [x0 + 3, y0], [x0 + 3, y1], [x0, y1]], owner: "p" + (i + 1), text: "" });
+  /* Les six joueurs d’une rotation : clé, poste, zone de rotation. */
+  function lineup(r) {
+    const rot = r >= 1 && r <= 6 ? r : 1;
+    return [4, 3, 2, 5, 6, 1].map((z) => {
+      const i = (((z - rot) % 6) + 6) % 6;
+      return { k: "p" + (i + 1), role: ORDER[i] === "central" && !isFront(z) ? "libero" : ORDER[i], z };
+    });
+  }
+  /* Au moment de notre service : le joueur de la zone 1 sert derrière la ligne de fond ; les avants se regroupent près
+     du filet pour permuter vite (l’ordre gauche-droite reste respecté), les arrières attendent devant la ligne de fond.
+     Le serveur n’est pas soumis à la règle de position, les autres oui. */
+  const SERVE_AT = { 4: [2.8, 1.0], 3: [4.5, 1.0], 2: [6.2, 1.0], 5: [2.4, 6.8], 6: [4.8, 6.8], 1: [8.0, 9.7] };
+  const servePositions = (r) => lineup(r).map((p) => ({ k: p.k, role: p.role, x: SERVE_AT[p.z][0], y: SERVE_AT[p.z][1] }));
+  /* Placement théorique quand on sert, en 5-1 : après la permutation, chacun à son poste pour défendre.
+     Au filet, le R4 à gauche, le central au centre, le pointu à droite (le passeur quand il est devant). Derrière, le
+     libéro en 5, le R4 en 6 un peu reculé, le passeur en 1 (le pointu quand le passeur est devant). Chacun a la case de
+     son poste comme zone. En mode avancé, une flèche part de sa place au moment du service. */
+  function serviceLayout(r, adv) {
+    const at = servePositions(r), players = [], zones = [];
+    lineup(r).forEach((p) => {
+      const front = isFront(p.z);
+      const col = p.role === "r4" || p.role === "libero" ? (front || p.role === "libero" ? 0 : 1) : p.role === "central" ? 1 : 2;
+      const x0 = col * 3, base = front ? [x0 + 1.5, 0.9] : [x0 + 1.5, col === 1 ? 7.4 : 6.6];
+      const from = at.find((q) => q.k === p.k);
+      players.push(Object.assign({ k: p.k, role: p.role, x: base[0], y: base[1] }, adv ? { from: [from.x, from.y] } : {}));
+      zones.push({ pts: front ? [[x0, 0], [x0 + 3, 0], [x0 + 3, 3], [x0, 3]] : [[x0, 3], [x0 + 3, 3], [x0 + 3, 9], [x0, 9]], owner: p.k, text: "" });
     });
     return { players, zones };
   }
-  /* Nouveau schéma : rot de 1 à 6 = placement de la rotation Pk ; "def" = la défense type sur leur poste 4. */
-  function blank(start) {
-    const lay = start === "def" ? defenseLayout() : rotationLayout(start);
-    return Object.assign({ id: C.uid("sc-"), name: "", cat: "bloc", rot: start === "def" ? 0 : start, note: "", opp: [[7.8, -1.2]] }, lay);
+  /* Passer un schéma en simple : il ne garde que positions, zones et consignes (comme la version 1.22). */
+  function toSimple(s) {
+    const out = Object.assign({}, s, { adv: false, attacks: [],
+      players: s.players.map((p) => ({ k: p.k, role: p.role, x: p.x, y: p.y })),
+      zones: s.zones.map((z) => ({ pts: z.pts, owner: z.owner, text: z.text })) });
+    delete out.lanes;
+    return out;
+  }
+  const hasAdvanced = (s) => s.players.some((p) => p.from) || s.zones.some((z) => z.level || z.prio) || (s.attacks || []).length > 0;
+  /* Réception du service adverse en 5-1 théorique : réception à trois (libéro et les deux R4), le passeur caché près
+     du filet d’où il pénètre, le pointu et le central hors réception. Places par zone de rotation (x, y en mètres),
+     toutes conformes à la règle de position au service : chaque avant devant son arrière, l’ordre gauche-droite
+     respecté dans chaque ligne. Les trois réceptionneurs se partagent le terrain en trois couloirs. */
+  const RECEPTION = {
+    1: { 1: [8.4, 7.9], 2: [7.0, 5.6], 3: [4.5, 0.8], 4: [1.2, 1.0], 5: [1.6, 6.4], 6: [4.4, 6.6] },
+    2: { 2: [8.0, 0.6], 3: [2.4, 5.2], 4: [1.0, 0.8], 5: [1.0, 8.4], 6: [4.8, 6.6], 1: [7.6, 6.6] },
+    3: { 3: [5.6, 0.6], 4: [1.5, 5.4], 5: [3.9, 6.6], 6: [5.6, 8.4], 1: [7.3, 6.6], 2: [8.3, 0.8] },
+    4: { 4: [2.4, 0.7], 5: [1.6, 6.4], 6: [4.4, 6.6], 1: [8.4, 7.9], 2: [7.3, 5.6], 3: [4.8, 0.8] },
+    5: { 5: [1.9, 2.2], 6: [5.2, 6.6], 1: [7.6, 6.6], 2: [8.3, 0.8], 3: [2.8, 5.0], 4: [1.0, 0.8] },
+    6: { 6: [5.7, 3.6], 1: [7.3, 6.6], 2: [8.2, 0.8], 3: [5.0, 1.0], 4: [1.5, 5.4], 5: [3.9, 6.6] },
+  };
+  function receptionLayout(r) {
+    const rot = r >= 1 && r <= 6 ? r : 1, players = [];
+    [4, 3, 2, 5, 6, 1].forEach((z) => {
+      const i = (((z - rot) % 6) + 6) % 6; // mêmes joueurs (mêmes clés) que le placement de la rotation
+      const role = ORDER[i] === "central" && !isFront(z) ? "libero" : ORDER[i], [x, y] = RECEPTION[rot][z];
+      players.push({ k: "p" + (i + 1), role, x, y });
+    });
+    const rec = players.filter((p) => p.role === "r4" || p.role === "libero").sort((a, b) => a.x - b.x);
+    const cut = [0, r2((rec[0].x + rec[1].x) / 2), r2((rec[1].x + rec[2].x) / 2), 9];
+    const names = ["Réception côté gauche", "Réception au centre", "Réception côté droit"];
+    const zones = rec.map((p, j) => ({ pts: [[cut[j], 0], [cut[j + 1], 0], [cut[j + 1], 9], [cut[j], 9]], owner: p.k, text: names[j] }));
+    return { players, zones };
+  }
+  /* Nouveau schéma : 1 à 6 = placement théorique quand on sert en Pk ;
+     "r1" à "r6" = réception du service adverse en Pk (pas d’attaquant adverse : c’est nous qui attaquons ensuite). */
+  function blank(start, adv) {
+    const rec = typeof start === "string" && start[0] === "r" ? Number(start.slice(1)) : 0;
+    const lay = rec ? receptionLayout(rec) : serviceLayout(start, adv);
+    return Object.assign({ id: C.uid("sc-"), name: "", cat: rec ? "reception" : "bloc", rot: rec || start, note: "",
+      opp: [], adv: !!adv, attacks: [] }, lay);
   }
 
   /* ---------- Zones sans chevauchement ----------
@@ -179,9 +216,10 @@
   /* Miroir gauche-droite : « bloc sur leur 2 » se tire de « bloc sur leur 4 ». */
   function mirror(s) {
     return Object.assign({}, s, {
-      players: s.players.map((p) => Object.assign({}, p, { x: r2(9 - p.x) })),
+      players: s.players.map((p) => Object.assign({}, p, { x: r2(9 - p.x) }, p.from ? { from: [r2(9 - p.from[0]), p.from[1]] } : {})),
       zones: s.zones.map((z) => Object.assign({}, z, { pts: z.pts.map(([x, y]) => [r2(9 - x), y]) })),
       opp: s.opp.map(([x, y]) => [r2(9 - x), y]),
+      attacks: (s.attacks || []).map((a) => Object.assign({}, a, { to: [r2(9 - a.to[0]), a.to[1]] })),
     });
   }
   const ownerOf = (s, z) => s.players.find((p) => p.k === z.owner) || null;
@@ -214,11 +252,71 @@
     const m = svg.getScreenCTM();
     return m ? pt.matrixTransform(m.inverse()) : { x: 0, y: 0 };
   }
-  /* Le demi-terrain avec le schéma. edit : on fait glisser joueurs, attaquants, zones et coins de zone ;
-     sel = élément choisi ({ t: "player" | "opp" | "zone", i, v }), onSel / onChange remontent les changements. */
-  function Court({ s, edit, sel, onSel, onChange, small, label, onEdge }) {
+  /* ---------- Couloirs d’attaque et ombre du mur ----------
+     Les couloirs ne sont plus dessinés (trop chargé) : ils servent à proposer les attaques (ligne, grande et petite
+     diag, ou diags et fond pour un attaquant au centre) et à placer leur ballon.
+     L’ombre du mur : ce que nos contreurs (joueurs à moins de 1,2 m du filet) cachent à l’attaquant, de leurs bras
+     (45 cm de chaque côté) jusqu’au fond, de plus en plus pâle. */
+  function lanesFrom(a) {
+    const [ax] = a;
+    if (ax > 3 && ax < 6) return [{ name: "Diag vers la gauche", to: [0.5, 8.4] }, { name: "Fond", to: [ax, 8.6] }, { name: "Diag vers la droite", to: [8.5, 8.4] }];
+    const near = ax >= 4.5 ? 9 : 0, far = 9 - near, inw = (x, d) => (x === 0 ? x + d : x - d);
+    return [{ name: "Ligne", to: [inw(near, 0.4), 8.5] }, { name: "Grande diag", to: [inw(far, 0.6), 8.4] }, { name: "Petite diag", to: [inw(far, 0.35), 3.3] }];
+  }
+  function shadowOf(s, a) {
+    const block = s.players.filter((p) => p.y <= 1.2 && p.y >= -0.5 && p.x >= -0.3 && p.x <= 9.3);
+    if (!block.length || a[1] >= -0.05) return null;
+    const x0 = Math.min.apply(null, block.map((p) => p.x)) - 0.45, x1 = Math.max.apply(null, block.map((p) => p.x)) + 0.45;
+    const at = (bx) => a[0] + (bx - a[0]) * (9 - a[1]) / (0 - a[1]);
+    let pts = [[x0, 0], [x1, 0], [at(x1), 9], [at(x0), 9]];
+    const PC = root.polygonClipping;
+    if (PC) {
+      try {
+        const cut = PC.intersection([pts.concat([pts[0]])], [[[0, 0], [9, 0], [9, 9], [0, 9], [0, 0]]]);
+        if (!cut.length) return null;
+        pts = cut[0][0].slice(0, -1);
+      } catch (e) { /* on garde l’ombre non découpée */ }
+    } else pts = pts.map(([x, y]) => [clamp(x, 0, 9), y]);
+    return pts;
+  }
+  /* Une flèche (trait et pointe) de a vers b, arrêtée à « gap » mètres de b (le bord d’une pastille). */
+  function arrow(a, b, gap, head) {
+    const dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy);
+    if (l < gap + 0.2) return null;
+    const ux = dx / l, uy = dy / l, e = [b[0] - ux * gap, b[1] - uy * gap], h = head || 0.32;
+    const left = [e[0] - ux * h - uy * h * 0.6, e[1] - uy * h + ux * h * 0.6], right = [e[0] - ux * h + uy * h * 0.6, e[1] - uy * h - ux * h * 0.6];
+    return { line: [a, [e[0] - ux * h * 0.7, e[1] - uy * h * 0.7]], head: [e, left, right] };
+  }
+  const moved = (p) => !!p.from && Math.hypot(p.from[0] - p.x, p.from[1] - p.y) > 0.3;
+
+  /* Attaques (mode avancé) : d’où part le ballon (un attaquant ✕), où il tombe, et qui doit le prendre. Par défaut,
+     c’est le joueur de la zone où tombe le ballon ; le coach peut en désigner un autre. */
+  const attacksOf = (s) => (s.adv && Array.isArray(s.attacks) ? s.attacks : []);
+  const originOf = (s, a) => s.opp[a.opp || 0] || [4.5, -1.5];
+  function ownerAt(s, pt) {
+    const z = s.zones.find((x) => inside(pt, x.pts) || edges(x.pts).some(([a, b]) => onSegment(pt, a, b)));
+    return (z && z.owner) || "";
+  }
+  /* Les attaques qu’on propose d’ajouter, calées sur l’attaquant et sur le mur du schéma. */
+  function attackPresets(s) {
+    const a = s.opp[0] || [4.5, -1.5];
+    const block = s.players.filter((p) => p.y <= 1.2 && p.y >= -0.5);
+    const bx = block.length ? block.reduce((sum, p) => sum + p.x, 0) / block.length : a[0];
+    const far = a[0] >= 4.5 ? 1.2 : 7.8;
+    return lanesFrom(a).map((l) => ({ name: l.name, to: l.to }))
+      .concat([{ name: "Feinte derrière le mur", to: [clamp(bx, 1, 8), 2.3] }, { name: "Bidouille / balle poussée", to: [4.5, 3.4] },
+        { name: "Balle déviée par le mur", to: [clamp(bx, 1, 8), 6.8] }, { name: "Lob au fond", to: [far, 8.6] }]);
+  }
+  let gradSeq = 0;
+
+  /* Le demi-terrain avec le schéma. edit : on fait glisser joueurs, départs, attaquants, zones et coins de zone ;
+     sel = élément choisi ({ t: "player" | "opp" | "zone", i, v }), onSel / onChange remontent les changements.
+     phase "start" : chaque joueur qui se déplace est montré à son départ ; repasser à "end" avec animate le fait glisser. */
+  function Court({ s, edit, sel, onSel, onChange, small, label, onEdge, phase, animate, attack }) {
     const ref = useRef(null);
     const drag = useRef(null);
+    const grad = useRef(null);
+    if (!grad.current) grad.current = "sc-shade-" + (++gradSeq);
     const start = (e, target) => {
       if (!edit) return;
       e.stopPropagation();
@@ -226,7 +324,8 @@
       const svg = ref.current;
       try { svg.setPointerCapture(e.pointerId); } catch (err) { /* capture indisponible */ }
       drag.current = { target, p0: svgPoint(svg, e), orig: C.clone(s) };
-      onSel(target);
+      // Le départ d’un joueur sélectionne ce joueur, le ballon sélectionne son attaque.
+      onSel(target.t === "from" ? { t: "player", i: target.i } : target.t === "ball" ? { t: "attack", i: target.i } : target);
     };
     const move = (e) => {
       const d = drag.current;
@@ -235,14 +334,20 @@
       let dx = p.x - d.p0.x, dy = p.y - d.p0.y;
       const o = d.orig, t = d.target, next = C.clone(o);
       if (t.t === "player") { const q0 = o.players[t.i]; const [x, y] = fix(q0.x + dx, q0.y + dy); next.players[t.i].x = x; next.players[t.i].y = y; }
+      else if (t.t === "from") { const q0 = o.players[t.i].from; next.players[t.i].from = fix(q0[0] + dx, q0[1] + dy); }
       else if (t.t === "opp") next.opp[t.i] = fix(o.opp[t.i][0] + dx, o.opp[t.i][1] + dy);
+      else if (t.t === "ball") {
+        // Le ballon d’une attaque : le joueur responsable suit la zone où il tombe.
+        const q0 = o.attacks[t.i].to, to = fix(q0[0] + dx, q0[1] + dy), who = ownerAt(next, to);
+        next.attacks[t.i] = Object.assign({}, next.attacks[t.i], { to }, who ? { owner: who } : {});
+      }
       else if (t.t === "zone" && t.v != null) {
         // Un coin : les coins des autres zones posés au même endroit suivent (la frontière commune bouge d’un bloc).
-        const q0 = o.zones[t.i].pts[t.v], to = fix(q0[0] + dx, q0[1] + dy), moved = [];
+        const q0 = o.zones[t.i].pts[t.v], to = fix(q0[0] + dx, q0[1] + dy), touched = [];
         next.zones.forEach((z, i) => z.pts.forEach((q, v) => {
-          if (Math.abs(q[0] - q0[0]) < 0.01 && Math.abs(q[1] - q0[1]) < 0.01) { z.pts[v] = to.slice(); if (moved.indexOf(i) < 0) moved.push(i); }
+          if (Math.abs(q[0] - q0[0]) < 0.01 && Math.abs(q[1] - q0[1]) < 0.01) { z.pts[v] = to.slice(); if (touched.indexOf(i) < 0) touched.push(i); }
         }));
-        if (!moved.every((i) => fits(next.zones, i, next.zones[i].pts))) return; // chevauchement : la zone reste où elle était
+        if (!touched.every((i) => fits(next.zones, i, next.zones[i].pts))) return; // chevauchement : la zone reste où elle était
       }
       else if (t.t === "zone") {
         // La zone entière : on borne le déplacement pour qu’aucun coin ne sorte du cadre (sinon elle se déformerait).
@@ -257,12 +362,26 @@
     };
     const end = () => { drag.current = null; };
     const isSel = (t, i) => !!sel && sel.t === t && sel.i === i;
+    const pos = (p) => (phase === "start" && p.from ? p.from : [p.x, p.y]);
+    const showLanes = !small && !!s.adv && s.lanes !== false && s.opp.length > 0;
+    // Attaque mise en avant : celle choisie dans le menu, ou celle qu’on modifie dans l’éditeur.
+    const ai = attack != null ? attack : sel && sel.t === "attack" ? sel.i : null;
+    const att = ai != null ? attacksOf(s)[ai] : null;
+    const hot = att ? att.owner : null;
+    const dim = (k) => !!att && k !== hot;
+    // Une attaque choisie : on retire l’ombre pour ne garder que le ballon et le joueur qui le prend.
+    const lanesOn = showLanes && !att;
+    const shadows = lanesOn ? s.opp.map((a) => shadowOf(s, a)).filter(Boolean) : [];
+
 
     // Numéros des zones dans un coin bas de chaque case, pour ne pas passer sous les pastilles.
     const zoneNums = [[0.55, 2.5, 4], [3.55, 2.5, 3], [6.55, 2.5, 2], [0.55, 8.45, 5], [3.55, 8.45, 6], [6.55, 8.45, 1]];
-    return html`<svg ref=${ref} class=${cx("sc-court", edit && "edit", small && "small")} viewBox=${VB.x + " " + VB.y + " " + VB.w + " " + VB.h}
+    return html`<svg ref=${ref} class=${cx("sc-court", edit && "edit", small && "small", animate && "anim")} viewBox=${VB.x + " " + VB.y + " " + VB.w + " " + VB.h}
         role="img" aria-label=${label || "Terrain"} onPointerMove=${edit ? move : null} onPointerUp=${edit ? end : null} onPointerCancel=${edit ? end : null}
         onPointerDown=${edit ? () => onSel(null) : null}>
+      <defs><linearGradient id=${grad.current} gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="7">
+        <stop offset="0" class="sc-shade-a" /><stop offset="1" class="sc-shade-b" />
+      </linearGradient></defs>
       <rect class="sc-free" x=${VB.x} y=${VB.y} width=${VB.w} height=${VB.h} />
       <rect class="sc-opp-side" x=${VB.x} y=${VB.y} width=${VB.w} height=${-VB.y} />
       ${!small && html`<text class="sc-side-txt" x="4.5" y="-2.1">Camp adverse</text>`}
@@ -270,25 +389,48 @@
       ${!small && zoneNums.map(([x, y, n]) => html`<text key=${n} class="sc-num" x=${x} y=${y}>${n}</text>`)}
       ${s.zones.map((z, i) => {
         const o = ownerOf(s, z);
-        return html`<polygon key=${"z" + i} class=${cx("sc-zone", "pos-" + ((o && o.role) || "none"), isSel("zone", i) && "on")}
+        return html`<polygon key=${"z" + i} class=${cx("sc-zone", "pos-" + ((o && o.role) || "none"), isSel("zone", i) && "on", s.adv && z.prio && "prio", dim(z.owner) && "dim")}
           points=${z.pts.map((p) => p.join(",")).join(" ")} onPointerDown=${edit ? (e) => start(e, { t: "zone", i }) : null} />`;
       })}
+      ${shadows.map((pts, i) => html`<polygon key=${"sh" + i} class="sc-shadow" fill=${"url(#" + grad.current + ")"} points=${pts.map((p) => p.join(",")).join(" ")}><title>Ombre du mur</title></polygon>`)}
       <rect class="sc-line" x="0" y="0" width="9" height="9" />
       <line class="sc-line" x1="0" y1="3" x2="9" y2="3" />
       <line class="sc-net" x1="-0.6" y1="0" x2="9.6" y2="0" />
       <line class="sc-antenna" x1="0" y1="-0.5" x2="0" y2="0.5" /><line class="sc-antenna" x1="9" y1="-0.5" x2="9" y2="0.5" />
+      ${s.adv && s.players.map((p, i) => {
+        if (!moved(p) || dim(p.k)) return null;
+        const ar = arrow(p.from, [p.x, p.y], 0.6, 0.34);
+        return html`<g key=${"m" + p.k} class=${cx("sc-move", "pos-" + (p.role || "none"))}>
+          ${ar && html`<line x1=${ar.line[0][0]} y1=${ar.line[0][1]} x2=${ar.line[1][0]} y2=${ar.line[1][1]} /><polygon points=${ar.head.map((q) => q.join(",")).join(" ")} />`}
+          <circle class="sc-from" cx=${p.from[0]} cy=${p.from[1]} r="0.34" onPointerDown=${edit ? (e) => start(e, { t: "from", i }) : null} />
+        </g>`;
+      })}
       ${s.opp.map(([x, y], i) => html`<g key=${"o" + i} class=${cx("sc-opp", isSel("opp", i) && "on")} transform=${"translate(" + x + " " + y + ")"}
           onPointerDown=${edit ? (e) => start(e, { t: "opp", i }) : null}>
         ${edit && html`<circle class="sc-hit" r="0.75" />`}
         <circle r="0.42" /><path d="M-0.2 -0.2L0.2 0.2M0.2 -0.2L-0.2 0.2" />
       </g>`)}
-      ${s.players.map((p, i) => html`<g key=${p.k} class=${cx("sc-pl", "pos-" + (p.role || "none"), isSel("player", i) && "on")} transform=${"translate(" + p.x + " " + p.y + ")"}
-          onPointerDown=${edit ? (e) => start(e, { t: "player", i }) : null}>
+      ${att && (() => {
+        // Trajectoire du ballon depuis l’attaquant, et la course du joueur qui doit le prendre.
+        const o = originOf(s, att), ball = arrow(o, att.to, 0.3, 0.34), p = s.players.find((x) => x.k === hot);
+        const run = p && arrow([p.x, p.y], att.to, 0.36, 0.3);
+        return html`<g class="sc-attack">
+          ${ball && html`<g class="sc-ball-path"><line x1=${ball.line[0][0]} y1=${ball.line[0][1]} x2=${ball.line[1][0]} y2=${ball.line[1][1]} /><polygon points=${ball.head.map((q) => q.join(",")).join(" ")} /></g>`}
+          ${run && html`<g class=${cx("sc-go", "pos-" + (p.role || "none"))}><line x1=${run.line[0][0]} y1=${run.line[0][1]} x2=${run.line[1][0]} y2=${run.line[1][1]} /><polygon points=${run.head.map((q) => q.join(",")).join(" ")} /></g>`}
+        </g>`;
+      })()}
+      ${s.players.map((p, i) => { const [x, y] = pos(p); return html`<g key=${p.k} class=${cx("sc-pl", "pos-" + (p.role || "none"), isSel("player", i) && "on", dim(p.k) && "dim", att && p.k === hot && "hl")}
+          style=${"transform:translate(" + x + "px," + y + "px)"} onPointerDown=${edit ? (e) => start(e, { t: "player", i }) : null}>
         ${edit && html`<circle class="sc-hit" r="0.75" />`}
+        ${att && p.k === hot && html`<circle class="sc-glow" r="0.8" />`}
         ${isSel("player", i) && html`<circle class="sc-ring" r="0.68" />`}
         <circle class="sc-dot" r="0.52" />
         <text y="0.02">${tagOf(p)}</text>
-      </g>`)}
+      </g>`; })}
+      ${att && html`<g class="sc-ball" style=${"transform:translate(" + att.to[0] + "px," + att.to[1] + "px)"}
+          onPointerDown=${edit ? (e) => start(e, { t: "ball", i: ai }) : null}>
+        ${edit && html`<circle class="sc-hit" r="0.7" />`}<circle r="0.3" /><path d="M-0.3 0Q0 -0.18 0.3 0M-0.12 -0.27Q0.1 0 -0.12 0.27M0.14 -0.26Q0.3 0.05 0.12 0.27" />
+      </g>`}
       ${edit && onEdge && sel && sel.t === "zone" && s.zones[sel.i] && edges(s.zones[sel.i].pts).map(([a, b], v) => html`<g key=${"e" + v} class="sc-edge"
           onPointerDown=${(e) => { e.stopPropagation(); e.preventDefault(); const q = svgPoint(ref.current, e); onEdge(v, [q.x, q.y]); }}>
         <line class="sc-edge-hit" x1=${a[0]} y1=${a[1]} x2=${b[0]} y2=${b[1]} /><line class="sc-edge-line" x1=${a[0]} y1=${a[1]} x2=${b[0]} y2=${b[1]} />
@@ -300,21 +442,70 @@
     </svg>`;
   }
 
+  /* Le terrain qui rejoue les déplacements : les joueurs partent de leur position d’attente et glissent vers leur place. */
+  function useMoves(s, auto) {
+    const has = !!s.adv && s.players.some(moved);
+    const [phase, setPhase] = useState(auto && has ? "start" : "end");
+    const [animate, setAnimate] = useState(false);
+    const timers = useRef([]);
+    const play = () => {
+      timers.current.forEach(clearTimeout);
+      setAnimate(false); setPhase("start");
+      timers.current = [setTimeout(() => { setAnimate(true); setPhase("end"); }, 450), setTimeout(() => setAnimate(false), 1700)];
+    };
+    useEffect(() => { if (auto && has) play(); return () => timers.current.forEach(clearTimeout); }, [s.id]);
+    return { phase, animate, play, has };
+  }
+
+  /* Priorités des consignes de zone, comme les consignes de match (couleurs de l’onglet Consignes). */
+  const ZLEVELS = [{ k: 1, label: "Essentiel" }, { k: 2, label: "Important" }, { k: 3, label: "Bon à savoir" }, { k: 0, label: "Sans priorité" }];
+  const levelOrder = (z) => (z.level ? z.level : 9);
+
   /* Les consignes des zones, sous le terrain (pas sur le terrain, qui reste lisible) : couleur du poste, joueur,
-     consigne. Deux joueurs du même poste (les deux R4) se distinguent en « avant » et « arrière ». */
+     consigne, rangées par priorité. Deux joueurs du même poste (les deux R4) se distinguent en « avant » et « arrière ».
+     En dessous, la clé des dessins : déplacements, ombre du mur, zone prioritaire. */
   function Legend({ s }) {
-    const zones = s.zones.filter((z) => z.text || z.owner);
-    if (!zones.length && !s.note) return null;
+    const zones = s.zones.filter((z) => z.text || z.owner).slice().sort((a, b) => (s.adv ? levelOrder(a) - levelOrder(b) : 0));
+    const adv = !!s.adv, lanes = adv && s.lanes !== false && s.opp.length > 0, moves = adv && s.players.some(moved), prio = adv && s.zones.some((z) => z.prio);
+    if (!zones.length && !s.note && !lanes && !moves) return null;
     return html`<div class="sc-legend">
       ${zones.length ? html`<ul>${zones.map((z, i) => {
         const o = ownerOf(s, z), where = o ? rank(s, o) : "";
-        return html`<li key=${i} class=${"pos-" + ((o && o.role) || "none")}><span class="sc-chip">${o ? tagOf(o) : "—"}${where ? html` <small>${where}</small>` : null}</span><span>${z.text || (o && roleLabel(o.role)) || ""}</span></li>`;
+        return html`<li key=${i} class=${"pos-" + ((o && o.role) || "none")}><span class="sc-chip">${o ? tagOf(o) : "—"}${where ? html` <small>${where}</small>` : null}</span>
+          <span class="sc-l-txt">${adv && z.level ? html`<b class=${"sc-lvl lvl-" + z.level}>${ZLEVELS.find((l) => l.k === z.level).label}</b>` : null}${z.text || (o && roleLabel(o.role)) || ""}${adv && z.prio ? html`<b class="sc-prio">prioritaire entre deux</b>` : null}</span></li>`;
       })}</ul>` : null}
       ${s.note ? html`<p class="sc-note"><${Icon} name="info" size=${16} /><span>${s.note}</span></p>` : null}
+      ${lanes || moves || prio ? html`<p class="sc-keys">
+        ${moves ? html`<span><i class="k-move"></i>Déplacement depuis la position d’attente (cercle vide)</span>` : null}
+        ${lanes ? html`<span><i class="k-shadow"></i>Ombre du mur</span>` : null}
+        ${prio ? html`<span><i class="k-prio"></i>Zone prioritaire sur les balles entre deux</span>` : null}
+      </p>` : null}
+    </div>`;
+  }
+  /* Menu des attaques : en choisir une trace le ballon et met en lumière le joueur qui doit le prendre. */
+  function AttackMenu({ s, value, onPick, band }) {
+    const list = attacksOf(s);
+    if (!list.length) return null;
+    const cur = value != null ? list[value] : null, p = cur && s.players.find((x) => x.k === cur.owner);
+    return html`<div class=${cx("sc-attacks", band && "band")}>
+      <div class="cs-filter" role="group" aria-label="Attaques">
+        <span class="eyebrow">Attaques</span>
+        <button type="button" class=${cx("cs-chip", value == null && "on")} aria-pressed=${value == null} onClick=${() => onPick(null)}>Aucune</button>
+        ${list.map((a, i) => { const o = s.players.find((x) => x.k === a.owner); return html`<button type="button" key=${i} class=${cx("cs-chip", value === i && "on")} aria-pressed=${value === i} onClick=${() => onPick(value === i ? null : i)}>
+          ${o ? html`<span class=${"cs-dot pos-" + (o.role || "none")}></span>` : null}${a.name}</button>`; })}
+      </div>
+      ${cur ? html`<p class="sc-att-who" role="status">${cur.name} : ${p ? html`<b>${tagOf(p)}${rank(s, p) ? " " + rank(s, p) : ""}${roleLabel(p.role) && roleLabel(p.role) !== tagOf(p) ? " (" + roleLabel(p.role) + ")" : ""}</b> prend la balle.` : "personne n’est désigné."}</p>` : null}
     </div>`;
   }
   function SchemaView({ s }) {
-    return html`<div class="sc-view"><${Court} s=${s} label=${s.name} /><${Legend} s=${s} /></div>`;
+    const m = useMoves(s, true);
+    const [att, setAtt] = useState(null);
+    return html`<div class="sc-view">
+      <${Court} s=${s} label=${s.name} phase=${att != null ? "end" : m.phase} animate=${m.animate} attack=${att} />
+      <${AttackMenu} s=${s} value=${att} onPick=${setAtt} />
+      ${m.has ? html`<div class="row-btns sc-replay"><button type="button" class="btn ghost sm" onClick=${() => { setAtt(null); m.play(); }}><${Icon} name="play" size=${16} />Rejouer le déplacement</button></div>` : null}
+      <${Legend} s=${s} />
+    </div>`;
   }
 
   /* ---------- Éditeur ---------- */
@@ -325,6 +516,7 @@
     const [leaving, setLeaving] = useState(false);
     const [resetting, setResetting] = useState(false);
     const [picking, setPicking] = useState(false); // « Ajouter un coin » : on attend que le coach touche un côté de la zone
+    const [simplifying, setSimplifying] = useState(false); // passer en simple retire les éléments avancés : on confirme
     const select = (x) => { setSel(x); setPicking(false); };
     // Brouillon : chaque modification est gardée sur l’appareil jusqu’à « Enregistrer » ou « Annuler ».
     useEffect(() => { if (dirty) lsSet(DRAFT_KEY, { s, isNew: !!isNew }); }, [s, dirty]);
@@ -336,15 +528,47 @@
     }, [dirty]);
     const finish = (id) => { lsSet(DRAFT_KEY, null); onDone(id); };
     const change = (next) => { setS(next); setDirty(true); setLeaving(false); setResetting(false); };
-    /* Replacer : les six joueurs au centre de leur zone selon la rotation du schéma (P1 si « toutes »), chacun avec
-       sa case du terrain comme zone. Le nom, la catégorie, le commentaire et l’attaquant adverse restent. */
+    /* Replacer : le placement théorique de la rotation du schéma (P1 si « toutes ») : en réception pour un schéma de
+       réception, sinon au service. Le nom, la catégorie, le commentaire et l’attaquant adverse restent. */
     const resetRot = s.rot || 1;
     const reset = () => {
       if (!resetting) { setResetting(true); return; }
-      change(Object.assign({}, s, rotationLayout(resetRot)));
+      change(Object.assign({}, s, s.cat === "reception" ? receptionLayout(resetRot) : serviceLayout(resetRot, s.adv)));
       select(null);
     };
     const patch = (p) => change(Object.assign({}, s, p));
+    const setAttack = (i, p) => change(Object.assign({}, s, { attacks: s.attacks.map((x, j) => (j === i ? Object.assign({}, x, p) : x)) }));
+    /* Une attaque proposée (couloir, feinte, lob…) : le ballon tombe au point prévu, pris par le joueur de cette zone. */
+    const addAttack = (k) => {
+      const pre = attackPresets(s)[k];
+      if (!pre) return;
+      const to = fix(pre.to[0], pre.to[1]);
+      change(Object.assign({}, s, { attacks: (s.attacks || []).concat([{ name: pre.name, to, owner: ownerAt(s, to) }]) }));
+      select({ t: "attack", i: (s.attacks || []).length });
+    };
+    /* Simple ou avancé. Repasser en simple retire déplacements, priorités, ombre et attaques : on demande confirmation. */
+    const setMode = (adv) => {
+      if (adv) { setSimplifying(false); change(Object.assign({}, s, { adv: true, attacks: s.attacks || [] })); return; }
+      if (hasAdvanced(s) && !simplifying) { setSimplifying(true); return; }
+      setSimplifying(false); select(null); change(toSimple(s));
+    };
+    /* Déplacements : chaque joueur part de sa place au moment du service en Pk (de sa place en réception pour un schéma
+       de réception). Même poste ; pour les deux R4, l’avant part de la place avant et l’arrière de la place arrière. */
+    const fromWhat = s.cat === "reception" ? "la réception" : "le service";
+    const movesFromRot = () => {
+      const base = s.cat === "reception" ? receptionLayout(resetRot).players : servePositions(resetRot);
+      let n = 0;
+      const players = s.players.map((p) => {
+        const same = base.filter((b) => b.role && b.role === p.role).sort((a, b) => a.y - b.y);
+        if (!same.length) return p;
+        const b = same.length === 2 ? same[rank(s, p) === "arrière" ? 1 : 0] : same[0];
+        if (Math.hypot(b.x - p.x, b.y - p.y) < 0.3) return Object.assign({}, p, { from: null });
+        n++;
+        return Object.assign({}, p, { from: [b.x, b.y] });
+      });
+      change(Object.assign({}, s, { players }));
+      U.toast(n ? plural(n, "déplacement ajouté", "déplacements ajoutés") + " depuis " + fromWhat + " en P" + resetRot + "." : "Tout le monde est déjà à sa place.");
+    };
     const setPlayer = (i, p) => change(Object.assign({}, s, { players: s.players.map((x, j) => (j === i ? Object.assign({}, x, p) : x)) }));
     const setZone = (i, p) => change(Object.assign({}, s, { zones: s.zones.map((x, j) => (j === i ? Object.assign({}, x, p) : x)) }));
 
@@ -366,9 +590,12 @@
       if (!sel) return;
       if (sel.t === "player") {
         const k = s.players[sel.i].k;
-        change(Object.assign({}, s, { players: s.players.filter((_, j) => j !== sel.i), zones: s.zones.map((z) => (z.owner === k ? Object.assign({}, z, { owner: "" }) : z)) }));
+        change(Object.assign({}, s, { players: s.players.filter((_, j) => j !== sel.i), zones: s.zones.map((z) => (z.owner === k ? Object.assign({}, z, { owner: "" }) : z)),
+          attacks: (s.attacks || []).map((a) => (a.owner === k ? Object.assign({}, a, { owner: "" }) : a)) }));
       } else if (sel.t === "zone") change(Object.assign({}, s, { zones: s.zones.filter((_, j) => j !== sel.i) }));
-      else change(Object.assign({}, s, { opp: s.opp.filter((_, j) => j !== sel.i) }));
+      else if (sel.t === "attack") change(Object.assign({}, s, { attacks: s.attacks.filter((_, j) => j !== sel.i) }));
+      else change(Object.assign({}, s, { opp: s.opp.filter((_, j) => j !== sel.i),
+        attacks: (s.attacks || []).map((a) => Object.assign({}, a, { opp: (a.opp || 0) === sel.i ? 0 : (a.opp || 0) > sel.i ? a.opp - 1 : a.opp || 0 })) }));
       select(null);
     };
     /* Ajouter un coin : le coach touche un côté de la zone, le coin se pose à cet endroit du côté. Si ce côté est aussi
@@ -396,7 +623,8 @@
     const save = () => {
       const clean = Object.assign({}, s, { name: s.name.trim() || "Schéma sans nom", note: (s.note || "").trim(),
         zones: s.zones.map((z) => Object.assign({}, z, { text: (z.text || "").trim() })),
-        players: s.players.map((p) => ({ k: p.k, role: p.role, x: p.x, y: p.y })) });
+        players: s.players.map((p) => Object.assign({ k: p.k, role: p.role, x: p.x, y: p.y }, s.adv && moved(p) ? { from: p.from } : {})),
+        attacks: s.adv ? (s.attacks || []).map((a) => Object.assign({}, a, { name: (a.name || "").trim() || "Attaque" })) : [] });
       const list = all();
       saveAll(list.some((x) => x.id === clean.id) ? list.map((x) => (x.id === clean.id ? clean : x)) : list.concat([clean]));
       U.toast(isNew ? "Schéma créé." : "Schéma enregistré.");
@@ -417,8 +645,12 @@
           </select></div>
         <div class="row-btns">
           ${s.zones.length < MAX.zones && html`<button type="button" class="btn ghost sm" onClick=${addZone}><${Icon} name="plus" size=${16} />Zone pour ce joueur</button>`}
+          ${!s.adv ? null : p.from ? html`<button type="button" class="btn ghost sm" onClick=${() => setPlayer(sel.i, { from: null })}><${Icon} name="x" size=${16} />Retirer le déplacement</button>`
+            : html`<button type="button" class="btn ghost sm" onClick=${() => setPlayer(sel.i, { from: [p.x, p.y] })}><${Icon} name="next" size=${16} />Ajouter un déplacement</button>`}
           <button type="button" class="btn ghost sm" onClick=${removeSel}><${Icon} name="trash" size=${16} />Retirer le joueur</button>
         </div>
+        ${!s.adv ? null : p.from && !moved(p) ? html`<p class="sc-pick" role="status"><${Icon} name="info" size=${16} /><span>Le départ est posé ici (cercle vide) : fais glisser le joueur jusqu’à sa place de défense, la flèche suit.</span></p>`
+          : p.from ? html`<p class="muted small">La flèche part de la position d’attente (cercle vide, qu’on peut déplacer) et arrive à la place de défense.</p>` : null}
       </div>`;
     } else if (z) {
       panel = html`<div class="sc-panel">
@@ -430,6 +662,11 @@
           </select></div>
         <div class="field"><label for="sc-ztext"><b>Consigne</b><small>affichée sur la zone et dans la légende</small></label>
           <input id="sc-ztext" maxlength="120" value=${z.text} placeholder="Petite diagonale et feinte" onInput=${(e) => setZone(sel.i, { text: e.target.value })} /></div>
+        ${s.adv && html`<div class="field"><span class="lbl"><b>Priorité de la consigne</b></span>
+          <div class="cs-levels" role="group" aria-label="Priorité de la consigne">${ZLEVELS.map((l) => html`<button type="button" key=${l.k}
+            class=${cx("cs-lvl", "lvl-" + l.k, (z.level || 0) === l.k && "on")} aria-pressed=${(z.level || 0) === l.k} onClick=${() => setZone(sel.i, { level: l.k })}>${l.label}</button>`)}</div></div>
+        <label class="sc-check"><input type="checkbox" checked=${!!z.prio} onChange=${(e) => setZone(sel.i, { prio: e.target.checked })} />
+          <span><b>Prioritaire sur les balles entre deux</b><small>sur une balle à la frontière avec une zone voisine, c’est ce joueur qui prend</small></span></label>`}
         ${picking ? html`<p class="sc-pick" role="status"><${Icon} name="info" size=${16} /><span>Touche le côté de la zone où poser le nouveau coin (les côtés sont surlignés), à l’endroit voulu.</span></p>`
           : html`<p class="muted small">Fais glisser un coin pour déformer la zone : les coins communs avec une zone voisine suivent. Les zones ne peuvent pas se recouvrir.</p>`}
         <div class="row-btns">
@@ -439,6 +676,24 @@
           ${sel.v != null && z.pts.length > 3 && html`<button type="button" class="btn ghost sm" onClick=${removePoint}><${Icon} name="x" size=${16} />Retirer ce coin</button>`}
           <button type="button" class="btn ghost sm" onClick=${removeSel}><${Icon} name="trash" size=${16} />Retirer la zone</button>
         </div>
+      </div>`;
+    } else if (sel && sel.t === "attack" && s.attacks && s.attacks[sel.i]) {
+      const a = s.attacks[sel.i];
+      panel = html`<div class="sc-panel">
+        <span class="eyebrow">Attaque sélectionnée</span>
+        <div class="field"><label for="sc-aname"><b>Nom</b></label>
+          <input id="sc-aname" maxlength="40" value=${a.name} list="sc-att-names" onInput=${(e) => setAttack(sel.i, { name: e.target.value })} /></div>
+        <datalist id="sc-att-names">${attackPresets(s).map((x) => html`<option key=${x.name} value=${x.name} />`)}</datalist>
+        <div class="field"><label for="sc-aowner"><b>Qui prend la balle</b><small>par défaut le joueur de la zone où elle tombe</small></label>
+          <select id="sc-aowner" value=${a.owner} onChange=${(e) => setAttack(sel.i, { owner: e.target.value })}>
+            <option value="">Personne</option>
+            ${s.players.map((x) => html`<option key=${x.k} value=${x.k}>${who(s, x)}</option>`)}
+          </select></div>
+        ${s.opp.length > 1 ? html`<div class="field"><label for="sc-aopp"><b>Attaquant</b></label>
+          <select id="sc-aopp" value=${String(a.opp || 0)} onChange=${(e) => setAttack(sel.i, { opp: Number(e.target.value) })}>
+            ${s.opp.map((_, j) => html`<option key=${j} value=${String(j)}>Attaquant ${j + 1}</option>`)}</select></div>` : null}
+        <p class="muted small">Fais glisser le ballon là où il tombe : le joueur de cette zone est désigné, il est mis en lumière avec sa course.</p>
+        <div class="row-btns"><button type="button" class="btn ghost sm" onClick=${removeSel}><${Icon} name="trash" size=${16} />Retirer l’attaque</button></div>
       </div>`;
     } else if (sel && sel.t === "opp") {
       panel = html`<div class="sc-panel"><span class="eyebrow">Attaquant adverse</span>
@@ -460,13 +715,33 @@
             ${s.players.length < MAX.players && html`<button type="button" class="btn ghost sm" onClick=${addPlayer}><${Icon} name="plus" size=${16} />Joueur</button>`}
             ${s.opp.length < MAX.opp && html`<button type="button" class="btn ghost sm" onClick=${addOpp}><${Icon} name="plus" size=${16} />Attaquant adverse</button>`}
             <button type="button" class="btn ghost sm" onClick=${() => { change(mirror(s)); }} title="Inverser gauche et droite"><${Icon} name="swap" size=${16} />Miroir</button>
+            ${s.adv && html`<button type="button" class="btn ghost sm" onClick=${movesFromRot}
+              title=${"Chaque joueur part de sa place au moment de " + fromWhat + " en P" + resetRot + " et une flèche montre où il va"}><${Icon} name="next" size=${16} />Déplacements depuis ${fromWhat} (P${resetRot})</button>`}
             <button type="button" class=${cx("btn sm", resetting ? "danger" : "ghost")} onClick=${reset}
-              title=${"Les six joueurs au centre de leur zone en P" + resetRot + ", chacun avec sa case du terrain"}><${Icon} name="undo" size=${16} />${resetting ? "Confirmer : tout replacer en P" + resetRot : "Replacer en P" + resetRot}</button>
+              title=${"Le placement théorique en P" + resetRot + (s.cat === "reception" ? " en réception" : " quand on sert")}><${Icon} name="undo" size=${16} />${resetting ? "Confirmer : tout replacer en P" + resetRot : "Replacer en P" + resetRot}</button>
           </div>
         </section>
         <div class="sc-side">
           <section class="card">${panel}</section>
+          ${s.adv && html`<section class="card sc-att-card">
+            <div class="sc-att-head"><b>Attaques</b><small class="muted">qui prend la balle, attaque par attaque</small></div>
+            ${(s.attacks || []).length ? html`<ul class="sc-att-list">${s.attacks.map((a, i) => { const o = s.players.find((x) => x.k === a.owner); return html`<li key=${i}>
+              <button type="button" class=${cx("sc-att-row", sel && sel.t === "attack" && sel.i === i && "on")} onClick=${() => select({ t: "attack", i })}>
+                <span>${a.name}</span>${o ? html`<span class=${"sc-chip pos-" + (o.role || "none")}>${tagOf(o)}${rank(s, o) ? html` <small>${rank(s, o)}</small>` : null}</span>` : html`<small class="muted">personne</small>`}
+              </button></li>`; })}</ul>` : html`<p class="muted small">Ajoute les attaques à travailler : le ballon part de l’attaquant ✕ et le joueur qui doit le prendre est mis en lumière.</p>`}
+            ${(s.attacks || []).length < 12 && html`<select class="sc-att-add" value="" aria-label="Ajouter une attaque" onChange=${(e) => { if (e.target.value !== "") addAttack(Number(e.target.value)); e.target.value = ""; }}>
+              <option value="">+ Ajouter une attaque…</option>
+              ${attackPresets(s).map((x, k) => html`<option key=${k} value=${String(k)}>${x.name}</option>`)}
+            </select>`}
+          </section>`}
           <section class="card">
+            <div class="field"><span class="lbl"><b>Mode</b></span>
+              <div class="sc-seg" role="group" aria-label="Mode du schéma">
+                <button type="button" class=${cx(!s.adv && "on")} aria-pressed=${!s.adv} onClick=${() => setMode(false)}><b>Simple</b><small>positions, zones et consignes</small></button>
+                <button type="button" class=${cx(s.adv && "on")} aria-pressed=${!!s.adv} onClick=${() => setMode(true)}><b>Avancé</b><small>+ déplacements, ombre du mur, priorités, attaques</small></button>
+              </div>
+              ${simplifying ? html`<p class="sc-pick warn-pick" role="alert"><${Icon} name="info" size=${16} /><span>Passer en simple retire les déplacements, priorités, ombre du mur et attaques de ce schéma. Touche encore « Simple » pour confirmer.</span></p>` : null}
+            </div>
             <div class="field"><label for="sc-name"><b>Nom</b></label>
               <input id="sc-name" maxlength="60" value=${s.name} placeholder="Bloc sur leur 4 – ligne fermée" onInput=${(e) => patch({ name: e.target.value })} /></div>
             <div class="field-row">
@@ -478,6 +753,8 @@
             </div>
             <div class="field"><label for="sc-note"><b>Commentaire</b><small>facultatif</small></label>
               <textarea id="sc-note" rows="2" maxlength="1000" value=${s.note} placeholder="Le central ferme sur l’aile, on défend la grande diagonale." onInput=${(e) => patch({ note: e.target.value })}></textarea></div>
+            ${s.adv && html`<label class="sc-check"><input type="checkbox" checked=${s.lanes !== false} onChange=${(e) => patch({ lanes: e.target.checked })} />
+              <span><b>Ombre du mur</b><small>ce que les joueurs au filet cachent à l’attaquant adverse (✕)</small></span></label>`}
           </section>
         </div>
       </div>
@@ -490,6 +767,18 @@
   }
 
   /* ---------- Présentation plein écran ---------- */
+  /* Un schéma de la présentation : il rejoue ses déplacements en arrivant, et « Rejouer » les relance. */
+  function Slide({ s, n, go }) {
+    const m = useMoves(s, true);
+    const [att, setAtt] = useState(null);
+    return html`<div class="sc-p-body"><${Court} s=${s} label=${s.name} phase=${att != null ? "end" : m.phase} animate=${m.animate} attack=${att} />
+        <div class="sc-p-side"><${AttackMenu} s=${s} value=${att} onPick=${setAtt} band /><${Legend} s=${s} /></div></div>
+      <nav class="sc-p-nav">
+        ${n > 1 ? html`<button type="button" class="btn on-band-ghost" onClick=${() => go(-1)}><${Icon} name="back" size=${20} />Précédent</button>` : html`<span></span>`}
+        ${m.has ? html`<button type="button" class="btn on-band-ghost" onClick=${() => { setAtt(null); m.play(); }}><${Icon} name="play" size=${20} />Rejouer</button>` : null}
+        ${n > 1 ? html`<button type="button" class="btn on-band-ghost" onClick=${() => go(1)}>Suivant<${Icon} name="next" size=${20} /></button>` : html`<span></span>`}
+      </nav>`;
+  }
   function Present({ list, start, onClose }) {
     const [i, setI] = useState(start || 0);
     const swipe = useRef(null);
@@ -522,11 +811,7 @@
         <span class="sc-p-count">${i + 1} / ${n}</span>
         <button type="button" class="icon-btn on-band" aria-label="Quitter la présentation" onClick=${onClose}><${Icon} name="x" size=${24} /></button>
       </header>
-      <div class="sc-p-body"><${Court} s=${s} label=${s.name} /><${Legend} s=${s} /></div>
-      ${n > 1 && html`<nav class="sc-p-nav">
-        <button type="button" class="btn on-band-ghost" onClick=${() => go(-1)}><${Icon} name="back" size=${20} />Précédent</button>
-        <button type="button" class="btn on-band-ghost" onClick=${() => go(1)}>Suivant<${Icon} name="next" size=${20} /></button>
-      </nav>`}
+      <${Slide} key=${s.id} s=${s} n=${n} go=${go} />
     </div>`;
   }
 
@@ -541,7 +826,8 @@
     const [viewing, setViewing] = useState(null);   // id du schéma ouvert
     const [present, setPresent] = useState(null);   // index de départ dans la liste filtrée
     const [confirmDel, setConfirmDel] = useState(false);
-    const [choosing, setChoosing] = useState(false); // choix du départ d’un nouveau schéma : P1 à P6 ou défense type
+    const [choosing, setChoosing] = useState(false); // choix du départ d’un nouveau schéma : P1 à P6, au service ou en réception
+    const [advNew, setAdvNew] = useState(false);     // nouveau schéma simple (par défaut) ou avancé
     const coach = coachMode();
     const list = all();
     const shown = list.filter((s) => (!cat || s.cat === cat) && (!rot || !s.rot || s.rot === rot));
@@ -579,7 +865,7 @@
 
       ${!list.length ? html`<section class="card empty-state">
           <h2 class="h-sec">Aucun schéma pour l’instant</h2>
-          <p class="muted">${coach ? "« Nouveau schéma » place l’équipe dans la rotation de ton choix (P1 à P6), chacun dans sa zone, ou part d’une défense type sur leur poste 4. Ajuste ensuite à ta façon, puis Dupliquer et « Miroir » pour les variantes."
+          <p class="muted">${coach ? "« Nouveau schéma » place l’équipe dans la rotation de ton choix (P1 à P6), au service ou en réception du service adverse. Ajuste ensuite à ta façon, puis Dupliquer et « Miroir » pour les variantes."
             : "Le coach n’a pas encore dessiné de schéma."}</p>
         </section>`
         : !shown.length ? html`<p class="muted">Aucun schéma pour ce filtre.</p>`
@@ -590,14 +876,24 @@
             </button></li>`)}</ul>`}
 
       ${choosing && html`<${Sheet} title="Nouveau schéma : partir de…" onClose=${() => setChoosing(false)} wide>
-        <p class="muted small">Les six joueurs sont placés au centre de leur zone selon la rotation (le passeur suivi d’un R4, le libéro à la place du central arrière), chacun avec sa case du terrain comme zone.</p>
-        <ul class="sc-grid sc-starts">${[1, 2, 3, 4, 5, 6, "def"].map((k) => {
-          const pre = blank(k);
-          return html`<li key=${k}><button type="button" class="sc-card" onClick=${() => { setChoosing(false); edit(pre, true); }}>
-            <${Court} s=${pre} small label=${k === "def" ? "Défense type" : "P" + k} />
-            <span class="sc-card-t"><b>${k === "def" ? "Défense type" : "P" + k}</b><small>${k === "def" ? "Bloc sur leur 4, zones de défense" : "Passeur en " + k}</small></span>
-          </button></li>`;
-        })}</ul>
+        <div class="sc-seg" role="group" aria-label="Mode du schéma">
+          <button type="button" class=${cx(!advNew && "on")} aria-pressed=${!advNew} onClick=${() => setAdvNew(false)}><b>Simple</b><small>positions, zones et consignes</small></button>
+          <button type="button" class=${cx(advNew && "on")} aria-pressed=${advNew} onClick=${() => setAdvNew(true)}><b>Avancé</b><small>+ déplacements, ombre du mur, priorités, attaques</small></button>
+        </div>
+        <p class="muted small">Placements théoriques en 5-1 (le passeur suivi d’un R4, le libéro à la place du central arrière). Au service : chacun à son poste après la permutation, avec sa case comme zone ; en avancé, une flèche part de sa place au moment du service. En réception : réception à trois, passeur caché. Le mode se change ensuite dans l’éditeur.</p>
+        ${[{ title: "Notre service (5-1) : défense de base après permutation", keys: [1, 2, 3, 4, 5, 6] },
+          { title: "Réception du service adverse (5-1)", keys: ["r1", "r2", "r3", "r4", "r5", "r6"] }].map((g) => html`<div class="sc-start-group" key=${g.title}>
+          <span class="eyebrow">${g.title}</span>
+          <ul class="sc-grid sc-starts">${g.keys.map((k) => {
+            const pre = blank(k, advNew), rec = typeof k === "string" && k[0] === "r";
+            const title = rec ? "P" + k.slice(1) + " · réception" : "P" + k;
+            const sub = rec ? "Réception à 3, passeur caché" : "Passeur en " + k + (k >= 2 && k <= 4 ? ", devant" : ", derrière");
+            return html`<li key=${k}><button type="button" class="sc-card" onClick=${() => { setChoosing(false); edit(pre, true); }}>
+              <${Court} s=${pre} small label=${title} />
+              <span class="sc-card-t"><b>${title}</b><small>${sub}</small></span>
+            </button></li>`;
+          })}</ul>
+        </div>`)}
       <//>`}
       ${open && html`<${Sheet} title=${open.name} onClose=${() => setViewing(null)} wide>
         <p class="muted small">${catLabel(open.cat)} · ${rotLabel(open.rot)}</p>
