@@ -354,16 +354,15 @@ def _schemas(value, roles: set[str]) -> list[dict]:
             if role and role not in roles:
                 raise InvalidData(f"Schéma : poste inconnu ({role}).")
             keys.add(p["k"])
-            clean_players.append({"k": p["k"], "role": role, "label": _schema_text(p.get("label"), 6, "Étiquette d'un joueur"),
-                                  "x": _coord(p.get("x"), *SCHEMA_X), "y": _coord(p.get("y"), *SCHEMA_Y)})
+            clean_players.append({"k": p["k"], "role": role, "x": _coord(p.get("x"), *SCHEMA_X), "y": _coord(p.get("y"), *SCHEMA_Y)})
         zones = s.get("zones") or []
         if not isinstance(zones, list) or len(zones) > 16:
             raise InvalidData("Schéma : 16 zones au plus.")
         clean_zones = []
         for z in zones:
             pts = z.get("pts") if isinstance(z, dict) else None
-            if not isinstance(pts, list) or not 3 <= len(pts) <= 16:
-                raise InvalidData("Zone : de 3 à 16 points.")
+            if not isinstance(pts, list) or not 3 <= len(pts) <= 32:
+                raise InvalidData("Zone : de 3 à 32 points.")
             owner = z.get("owner") or ""
             if owner and owner not in keys:
                 raise InvalidData("Zone : rattachée à un joueur absent du schéma.")

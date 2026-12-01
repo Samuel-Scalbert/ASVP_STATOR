@@ -533,23 +533,30 @@ select { min-height: 40px; border-radius: 10px; border: 1px solid var(--line-2);
 .sc-antenna { stroke: var(--bad); stroke-width: 0.1; pointer-events: none; }
 .sc-zone { fill: var(--p-none); fill-opacity: 0.2; stroke: var(--p-none); stroke-width: 0.05; stroke-dasharray: 0.18 0.1; stroke-linejoin: round; }
 .sc-zone.on { fill-opacity: 0.32; stroke-width: 0.08; stroke-dasharray: none; }
-.sc-zone-txt { font-size: 0.36px; font-weight: 700; fill: var(--ink); text-anchor: middle; dominant-baseline: central; paint-order: stroke; stroke: var(--court); stroke-width: 0.12px; stroke-linejoin: round; pointer-events: none; }
-.sc-pl .sc-dot { fill: var(--p-none); stroke: var(--surface); stroke-width: 0.06; }
-.sc-pl text { font-size: 0.42px; font-weight: 800; fill: var(--surface); text-anchor: middle; dominant-baseline: central; pointer-events: none; }
+/* Pastilles comme les cases des compos : fond pâle, bord et texte de la couleur du poste. */
+.sc-pl .sc-dot { fill: var(--p-none-bg); stroke: var(--p-none); stroke-width: 0.08; }
+.sc-pl text { font-size: 0.42px; font-weight: 800; fill: var(--p-none); text-anchor: middle; dominant-baseline: central; pointer-events: none; }
 .sc-ring { fill: none; stroke: var(--focus); stroke-width: 0.08; }
 .sc-hit { fill: transparent; }
 .sc-opp circle:not(.sc-hit) { fill: var(--bad-bg); stroke: var(--bad); stroke-width: 0.07; }
 .sc-opp path { stroke: var(--bad); stroke-width: 0.1; stroke-linecap: round; pointer-events: none; }
 .sc-opp.on circle:not(.sc-hit) { stroke-width: 0.12; }
+.sc-edge { cursor: copy; }
+.sc-edge-hit { stroke: transparent; stroke-width: 0.7; stroke-linecap: round; }
+.sc-edge-line { stroke: var(--focus); stroke-width: 0.12; stroke-dasharray: 0.25 0.15; stroke-linecap: round; pointer-events: none; }
+.sc-edge:hover .sc-edge-line { stroke-width: 0.2; stroke-dasharray: none; }
+.sc-pick { display: flex; gap: 8px; align-items: flex-start; font-size: 13.5px; font-weight: 600; color: var(--o1); background: var(--o1-bg); border-radius: var(--r-sm); padding: 8px 10px; }
+.sc-pick .ico { margin-top: 1px; }
 .sc-vertex circle:not(.sc-hit) { fill: var(--surface); stroke: var(--ink); stroke-width: 0.06; }
 .sc-vertex.on circle:not(.sc-hit) { fill: var(--focus); stroke: var(--surface); }
-.sc-zone.pos-passeur { fill: var(--p-passeur); stroke: var(--p-passeur); } .sc-pl.pos-passeur .sc-dot { fill: var(--p-passeur); }
-.sc-zone.pos-pointu { fill: var(--p-pointu); stroke: var(--p-pointu); } .sc-pl.pos-pointu .sc-dot { fill: var(--p-pointu); }
-.sc-zone.pos-r4 { fill: var(--p-r4); stroke: var(--p-r4); } .sc-pl.pos-r4 .sc-dot { fill: var(--p-r4); }
-.sc-zone.pos-central { fill: var(--p-central); stroke: var(--p-central); } .sc-pl.pos-central .sc-dot { fill: var(--p-central); }
-.sc-zone.pos-libero { fill: var(--p-libero); stroke: var(--p-libero); } .sc-pl.pos-libero .sc-dot { fill: var(--p-libero); }
+.sc-zone.pos-passeur { fill: var(--p-passeur); stroke: var(--p-passeur); } .sc-pl.pos-passeur .sc-dot { fill: var(--p-passeur-bg); stroke: var(--p-passeur); } .sc-pl.pos-passeur text { fill: var(--p-passeur); }
+.sc-zone.pos-pointu { fill: var(--p-pointu); stroke: var(--p-pointu); } .sc-pl.pos-pointu .sc-dot { fill: var(--p-pointu-bg); stroke: var(--p-pointu); } .sc-pl.pos-pointu text { fill: var(--p-pointu); }
+.sc-zone.pos-r4 { fill: var(--p-r4); stroke: var(--p-r4); } .sc-pl.pos-r4 .sc-dot { fill: var(--p-r4-bg); stroke: var(--p-r4); } .sc-pl.pos-r4 text { fill: var(--p-r4); }
+.sc-zone.pos-central { fill: var(--p-central); stroke: var(--p-central); } .sc-pl.pos-central .sc-dot { fill: var(--p-central-bg); stroke: var(--p-central); } .sc-pl.pos-central text { fill: var(--p-central); }
+.sc-zone.pos-libero { fill: var(--p-libero); stroke: var(--p-libero); } .sc-pl.pos-libero .sc-dot { fill: var(--p-libero-bg); stroke: var(--p-libero); } .sc-pl.pos-libero text { fill: var(--p-libero); }
 .sc-filters { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; justify-content: space-between; }
 .sc-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
+.sc-grid.sc-starts { grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 10px; }
 .sc-card { width: 100%; height: 100%; display: flex; flex-direction: column; gap: 8px; padding: 8px; text-align: left; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); color: var(--ink); }
 .sc-card:hover { border-color: var(--line-2); box-shadow: var(--shadow); }
 .sc-card-t { display: flex; flex-direction: column; gap: 2px; padding: 0 4px 4px; }
@@ -559,10 +566,13 @@ select { min-height: 40px; border-radius: 10px; border: 1px solid var(--line-2);
 .sc-legend { display: flex; flex-direction: column; gap: 8px; }
 .sc-legend ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .sc-legend li { display: flex; align-items: baseline; gap: 10px; font-weight: 600; }
-.sc-chip { flex: none; min-width: 34px; text-align: center; border-radius: 999px; padding: 1px 8px; font-size: 12.5px; font-weight: 800; color: var(--surface); background: var(--p-none); }
-.sc-legend li.pos-passeur .sc-chip { background: var(--p-passeur); } .sc-legend li.pos-pointu .sc-chip { background: var(--p-pointu); }
-.sc-legend li.pos-r4 .sc-chip { background: var(--p-r4); } .sc-legend li.pos-central .sc-chip { background: var(--p-central); }
-.sc-legend li.pos-libero .sc-chip { background: var(--p-libero); }
+.sc-chip small { font-size: 11px; font-weight: 700; opacity: 0.85; }
+.sc-chip { flex: none; min-width: 34px; text-align: center; border-radius: 999px; padding: 0 8px; font-size: 12.5px; font-weight: 800; color: var(--p-none); background: var(--p-none-bg); border: 2px solid var(--p-none); }
+.sc-legend li.pos-passeur .sc-chip { color: var(--p-passeur); background: var(--p-passeur-bg); border-color: var(--p-passeur); }
+.sc-legend li.pos-pointu .sc-chip { color: var(--p-pointu); background: var(--p-pointu-bg); border-color: var(--p-pointu); }
+.sc-legend li.pos-r4 .sc-chip { color: var(--p-r4); background: var(--p-r4-bg); border-color: var(--p-r4); }
+.sc-legend li.pos-central .sc-chip { color: var(--p-central); background: var(--p-central-bg); border-color: var(--p-central); }
+.sc-legend li.pos-libero .sc-chip { color: var(--p-libero); background: var(--p-libero-bg); border-color: var(--p-libero); }
 .sc-note { display: flex; gap: 8px; color: var(--ink-2); white-space: pre-line; }
 .sc-note .ico { margin-top: 2px; }
 .sc-actions { padding-top: 4px; border-top: 1px solid var(--line); }
@@ -1302,6 +1312,7 @@ a.coach-team:hover { background: var(--band-wash); border-color: var(--band-line
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/htm@3.1.1/preact/standalone.umd.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/polygon-clipping@0.15.7/dist/polygon-clipping.umd.min.js"></script>
 <script src="js/core.js"></script>
 <script src="js/store.js"></script>
 <script src="js/ui.js"></script>

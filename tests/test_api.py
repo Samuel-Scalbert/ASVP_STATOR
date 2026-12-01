@@ -296,8 +296,7 @@ def test_personal_consignes_written_by_the_coach_only(app, team):
 
 
 SCHEMA = {"id": "sc-bloc-4", "name": "Bloc sur leur 4", "cat": "bloc", "rot": 0, "note": "Le central ferme",
-          "players": [{"k": "a", "role": "r4", "label": "R4", "x": 1.5, "y": 1.2},
-                      {"k": "b", "role": "central", "label": "C", "x": 6.9, "y": 0.4}],
+          "players": [{"k": "a", "role": "r4", "x": 1.5, "y": 1.2}, {"k": "b", "role": "central", "x": 6.9, "y": 0.4}],
           "zones": [{"pts": [[0, 1.5], [3, 1.5], [3, 4], [0, 4]], "owner": "a", "text": "Petite diagonale"}],
           "opp": [[8, -1]]}
 
@@ -312,6 +311,10 @@ def test_schemas_written_by_the_coach_only(app, team):
     assert r.status_code == 200 and schemas() == [SCHEMA]
     # Une page plus ancienne, qui n'envoie pas « schemas », ne les efface pas.
     team.put("/api/config", json={"roster": roster})
+    assert schemas() == [SCHEMA]
+    # L'étiquette d'un joueur (première version) n'est plus gardée : la pastille affiche son poste.
+    old = dict(SCHEMA, players=[dict(SCHEMA["players"][0], label="R4a"), SCHEMA["players"][1]])
+    assert team.put("/api/config", json={"roster": roster, "schemas": [old]}).status_code == 200
     assert schemas() == [SCHEMA]
     # Avec un profil coach : un joueur ne les change pas.
     make_coach(app)
