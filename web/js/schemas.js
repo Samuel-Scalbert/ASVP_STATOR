@@ -816,21 +816,70 @@
   }
 
   /* ---------- Onglet Schémas ---------- */
+  /* Les schémas rangés par situation : notre réception, puis le bloc et la défense sur leur attaque, puis le reste.
+     Dans chaque section, par rotation (P1 à P6, « toutes » d’abord) puis par nom. */
+  const SECTIONS = [
+    { k: "reception", title: "Notre réception", test: (s) => s.cat === "reception" },
+    { k: "bloc", title: "Bloc et défense sur leur attaque", test: (s) => s.cat === "bloc" },
+    { k: "autre", title: "Autres placements", test: (s) => s.cat !== "reception" && s.cat !== "bloc" },
+  ];
+  const byRot = (a, b) => (a.rot || 0) - (b.rot || 0) || a.name.localeCompare(b.name, "fr");
+
+  /* Export / import des schémas (coach) : un fichier JSON pour passer ses schémas d’un serveur à l’autre, par exemple
+     de l’app sur son PC à l’app en ligne. L’import ajoute les nouveaux et remplace ceux qui ont le même identifiant. */
+  function exportSchemas(list) {
+    const doc = { app: "stator-schemas", version: 1, team: C.TEAM.key, schemas: list };
+    const url = URL.createObjectURL(new Blob([JSON.stringify(doc, null, 1)], { type: "application/json" }));
+    const a = document.createElement("a");
+    a.href = url; a.download = "schemas-" + C.TEAM.key + "-" + C.todayIso() + ".json";
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+  function mergeSchemas(list, text) {
+    let doc;
+    try { doc = JSON.parse(text); } catch (e) { return { error: "ce n’est pas un fichier de schémas (JSON illisible)." }; }
+    const incoming = Array.isArray(doc) ? doc : doc && Array.isArray(doc.schemas) ? doc.schemas : null;
+    const ok = (s) => s && typeof s.id === "string" && typeof s.name === "string" && Array.isArray(s.players) && Array.isArray(s.zones);
+    if (!incoming || !incoming.length || !incoming.every(ok)) return { error: "aucun schéma reconnu dans ce fichier." };
+    const out = list.slice();
+    let added = 0, replaced = 0;
+    incoming.forEach((s) => {
+      const clean = Object.assign({ cat: "autre", rot: 0, note: "", opp: [], attacks: [] }, s);
+      const i = out.findIndex((x) => x.id === s.id);
+      if (i >= 0) { out[i] = clean; replaced++; } else { out.push(clean); added++; }
+    });
+    if (out.length > MAX.schemas) return { error: "il y aurait plus de " + MAX.schemas + " schémas : supprime-en d’abord." };
+    return { list: out, added, replaced };
+  }
+
   function SchemasPage() {
-    const [cat, setCat] = useState("");
-    const [rot, setRot] = useState(0);
     const [editing, setEditing] = useState(() => {   // { s, isNew, restored } ; un brouillon laissé en cours est rouvert
       const d = lsGet(DRAFT_KEY, null);
       return d && d.s && coachMode() ? { s: d.s, isNew: !!d.isNew, restored: true } : null;
     });
     const [viewing, setViewing] = useState(null);   // id du schéma ouvert
-    const [present, setPresent] = useState(null);   // index de départ dans la liste filtrée
+    const [present, setPresent] = useState(null);   // { items, start } : les schémas à faire défiler et le premier
     const [confirmDel, setConfirmDel] = useState(false);
     const [choosing, setChoosing] = useState(false); // choix du départ d’un nouveau schéma : P1 à P6, au service ou en réception
     const [advNew, setAdvNew] = useState(false);     // nouveau schéma simple (par défaut) ou avancé
     const coach = coachMode();
     const list = all();
-    const shown = list.filter((s) => (!cat || s.cat === cat) && (!rot || !s.rot || s.rot === rot));
+    const sections = SECTIONS.map((g) => Object.assign({}, g, { items: list.filter(g.test).sort(byRot) })).filter((g) => g.items.length);
+    const ordered = [].concat.apply([], sections.map((g) => g.items));
+    const fileRef = useRef(null);
+    const onImport = (e) => {
+      const f = e.target.files && e.target.files[0];
+      e.target.value = "";
+      if (!f) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        const r = mergeSchemas(all(), String(reader.result || ""));
+        if (r.error) { U.toast("Import impossible : " + r.error); return; }
+        saveAll(r.list);
+        U.toast((r.added ? plural(r.added, "schéma ajouté", "schémas ajoutés") : "") + (r.added && r.replaced ? ", " : "") + (r.replaced ? plural(r.replaced, "schéma remplacé", "schémas remplacés") : "") + ".");
+      };
+      reader.readAsText(f);
+    };
 
     if (editing && coach) {
       return html`<${SchemaEditor} key=${editing.s.id} initial=${editing.s} isNew=${editing.isNew} restored=${editing.restored}
@@ -840,7 +889,7 @@
     const edit = (s, isNew) => { setViewing(null); setConfirmDel(false); setEditing({ s, isNew }); root.scrollTo(0, 0); };
     const duplicate = (s) => edit(Object.assign(C.clone(s), { id: C.uid("sc-"), name: short(s.name + " (copie)", 60) }), true);
     const remove = (s) => { saveAll(list.filter((x) => x.id !== s.id)); setViewing(null); setConfirmDel(false); U.toast("Schéma supprimé."); };
-    const countBy = (k) => list.filter((s) => s.cat === k).length;
+    const sectionOf = (s) => (sections.find((g) => g.test(s)) || { items: [s] }).items;
 
     return html`<div class="page wide">
       <div class="page-head">
@@ -848,19 +897,14 @@
           <p class="muted">${coach ? "Tes positions types : place les joueurs, dessine leurs zones de responsabilité, puis présente-les à l’équipe."
             : "Les positions et zones de responsabilité demandées par le coach."}</p></div>
         <div class="row-btns">
-          ${shown.length ? html`<button type="button" class="btn ghost" onClick=${() => setPresent(0)}><${Icon} name="play" size=${18} />Présenter${shown.length > 1 ? " (" + shown.length + ")" : ""}</button>` : null}
+          ${ordered.length ? html`<button type="button" class="btn ghost" onClick=${() => setPresent({ items: ordered, start: 0 })}><${Icon} name="play" size=${18} />Tout présenter${ordered.length > 1 ? " (" + ordered.length + ")" : ""}</button>` : null}
           ${coach && list.length < MAX.schemas && html`<button type="button" class="btn primary" onClick=${() => setChoosing(true)}><${Icon} name="plus" size=${18} />Nouveau schéma</button>`}
         </div>
       </div>
-
-      ${list.length ? html`<div class="sc-filters">
-        <div class="cs-filter" role="group" aria-label="Filtrer par catégorie">
-          <button type="button" class=${cx("cs-chip", !cat && "on")} aria-pressed=${!cat} onClick=${() => setCat("")}>Tous<small>${list.length}</small></button>
-          ${CATS.filter((c) => countBy(c.k)).map((c) => html`<button type="button" key=${c.k} class=${cx("cs-chip", cat === c.k && "on")} aria-pressed=${cat === c.k} onClick=${() => setCat(c.k)}>${c.label}<small>${countBy(c.k)}</small></button>`)}
-        </div>
-        <select aria-label="Filtrer par rotation" value=${String(rot)} onChange=${(e) => setRot(Number(e.target.value))}>
-          <option value="0">Toutes les rotations</option>${[1, 2, 3, 4, 5, 6].map((r) => html`<option key=${r} value=${String(r)}>${rotOption(r)}</option>`)}
-        </select>
+      ${coach ? html`<div class="row-btns sc-io">
+        ${list.length ? html`<button type="button" class="btn ghost sm" onClick=${() => exportSchemas(list)} title="Télécharger tous les schémas dans un fichier, pour les importer sur un autre serveur"><${Icon} name="down" size=${16} />Exporter</button>` : null}
+        <button type="button" class="btn ghost sm" onClick=${() => fileRef.current && fileRef.current.click()} title="Ajouter les schémas d’un fichier exporté (ceux qui existent déjà sont remplacés)"><${Icon} name="up" size=${16} />Importer</button>
+        <input ref=${fileRef} type="file" accept=".json,application/json" hidden onChange=${onImport} />
       </div>` : null}
 
       ${!list.length ? html`<section class="card empty-state">
@@ -868,12 +912,15 @@
           <p class="muted">${coach ? "« Nouveau schéma » place l’équipe dans la rotation de ton choix (P1 à P6), au service ou en réception du service adverse. Ajuste ensuite à ta façon, puis Dupliquer et « Miroir » pour les variantes."
             : "Le coach n’a pas encore dessiné de schéma."}</p>
         </section>`
-        : !shown.length ? html`<p class="muted">Aucun schéma pour ce filtre.</p>`
-        : html`<ul class="sc-grid">${shown.map((s) => html`<li key=${s.id}>
-            <button type="button" class="sc-card" onClick=${() => { setViewing(s.id); setConfirmDel(false); }}>
-              <${Court} s=${s} small label=${s.name} />
-              <span class="sc-card-t"><b>${s.name}</b><small>${catLabel(s.cat)} · ${rotLabel(s.rot)}${s.zones.length ? " · " + plural(s.zones.length, "zone", "zones") : ""}</small></span>
-            </button></li>`)}</ul>`}
+        : sections.map((g) => html`<section class="sc-section" key=${g.k}>
+            <div class="sc-section-head"><h2 class="h-sec">${g.title}</h2>
+              <button type="button" class="btn ghost sm" onClick=${() => setPresent({ items: g.items, start: 0 })}><${Icon} name="play" size=${16} />Présenter${g.items.length > 1 ? " (" + g.items.length + ")" : ""}</button></div>
+            <ul class="sc-grid">${g.items.map((s) => html`<li key=${s.id}>
+              <button type="button" class="sc-card" onClick=${() => { setViewing(s.id); setConfirmDel(false); }}>
+                <${Court} s=${s} small label=${s.name} />
+                <span class="sc-card-t"><b>${s.name}</b><small>${rotLabel(s.rot)}${s.zones.length ? " · " + plural(s.zones.length, "zone", "zones") : ""}</small></span>
+              </button></li>`)}</ul>
+          </section>`)}
 
       ${choosing && html`<${Sheet} title="Nouveau schéma : partir de…" onClose=${() => setChoosing(false)} wide>
         <div class="sc-seg" role="group" aria-label="Mode du schéma">
@@ -899,14 +946,14 @@
         <p class="muted small">${catLabel(open.cat)} · ${rotLabel(open.rot)}</p>
         <${SchemaView} s=${open} />
         <div class="row-btns sc-actions">
-          <button type="button" class="btn ghost sm" onClick=${() => { const k = shown.findIndex((x) => x.id === open.id); setViewing(null); setPresent(k >= 0 ? k : 0); }}><${Icon} name="play" size=${16} />Présenter</button>
+          <button type="button" class="btn ghost sm" onClick=${() => { const items = sectionOf(open), k = items.findIndex((x) => x.id === open.id); setViewing(null); setPresent({ items, start: Math.max(0, k) }); }}><${Icon} name="play" size=${16} />Présenter</button>
           ${coach && html`<button type="button" class="btn ghost sm" onClick=${() => edit(open, false)}><${Icon} name="edit" size=${16} />Modifier</button>
             ${list.length < MAX.schemas && html`<button type="button" class="btn ghost sm" onClick=${() => duplicate(open)}><${Icon} name="grid" size=${16} />Dupliquer</button>`}
             ${confirmDel ? html`<button type="button" class="btn danger sm" onClick=${() => remove(open)}><${Icon} name="trash" size=${16} />Confirmer la suppression</button>`
               : html`<button type="button" class="btn ghost sm" onClick=${() => setConfirmDel(true)}><${Icon} name="trash" size=${16} />Supprimer</button>`}`}
         </div>
       <//>`}
-      ${present != null && shown.length ? html`<${Present} list=${shown} start=${present} onClose=${() => setPresent(null)} />` : null}
+      ${present && present.items.length ? html`<${Present} list=${present.items} start=${present.start} onClose=${() => setPresent(null)} />` : null}
     </div>`;
   }
 

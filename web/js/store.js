@@ -72,7 +72,11 @@
     return run;
   }
 
+  // Nombre d’enregistrements de la config demandés ici : une actualisation partie avant l’un d’eux ne doit pas remettre
+  // l’ancienne config à l’écran (sa réponse peut arriver après la fin de l’enregistrement).
+  let configWrites = 0;
   function writeDoc(path, data) {
+    if (path === "config/team") configWrites++;
     if (store.mode === "local") { persistLocalSoon(); store.sync = "saved"; return; }
     if ((store.mode !== "shared" && store.mode !== "api") || store.readOnly) return;
     pending.set(path, data);
@@ -194,13 +198,14 @@
       if (busy || document.visibilityState === "hidden") return;
       busy = true;
       try {
+        const before = configWrites;
         const s = await fetchState();
         store.app = s.app || store.app;
         if (store.notice && store.notice.kind === "stale" && ((store.app && store.app.api) || 0) >= API_LEVEL) {
           store.notice = null; // le serveur a été redémarré avec la bonne version
           store.readOnly = false;
         } else checkServerLevel();
-        applyConfig(s.config);
+        if (configWrites === before) applyConfig(s.config); // sinon la prochaine actualisation reprendra la config du serveur
         COLS.forEach((c) => applyCollection(c, s[c] || {}));
         store.league = s.league || null;
         store.sporteasy = s.sporteasy || null;
