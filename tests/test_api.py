@@ -293,3 +293,45 @@ def test_personal_consignes_written_by_the_coach_only(app, team):
     # Une page plus ancienne, qui n'envoie pas « consignes », ne les efface pas.
     team.put("/api/config", json={"roster": roster})
     assert perso() == {"joueur-b": "Parle en défense"}
+
+
+SCHEMA = {"id": "sc-bloc-4", "name": "Bloc sur leur 4", "cat": "bloc", "rot": 0, "note": "Le central ferme",
+          "players": [{"k": "a", "role": "r4", "label": "R4", "x": 1.5, "y": 1.2},
+                      {"k": "b", "role": "central", "label": "C", "x": 6.9, "y": 0.4}],
+          "zones": [{"pts": [[0, 1.5], [3, 1.5], [3, 4], [0, 4]], "owner": "a", "text": "Petite diagonale"}],
+          "opp": [[8, -1]]}
+
+
+def test_schemas_written_by_the_coach_only(app, team):
+    from tests.test_teams import make_coach
+    roster = team.get("/api/state").get_json()["config"]["roster"]
+    schemas = lambda: team.get("/api/state").get_json()["config"]["schemas"]
+    assert schemas() == []
+    # Sans profil coach (app locale), tout le monde les écrit ; textes nettoyés.
+    r = team.put("/api/config", json={"roster": roster, "schemas": [dict(SCHEMA, name="  Bloc sur leur 4 ")]})
+    assert r.status_code == 200 and schemas() == [SCHEMA]
+    # Une page plus ancienne, qui n'envoie pas « schemas », ne les efface pas.
+    team.put("/api/config", json={"roster": roster})
+    assert schemas() == [SCHEMA]
+    # Avec un profil coach : un joueur ne les change pas.
+    make_coach(app)
+    assert team.put("/api/config", json={"roster": roster, "schemas": []}).status_code == 200
+    assert schemas() == [SCHEMA]
+    team.post("/api/coach/login", json={"password": "mot-de-passe-coach"})
+    assert team.put("/api/config", json={"roster": roster, "schemas": []}).status_code == 200
+    assert schemas() == []
+
+
+def test_schemas_rejected(team):
+    roster = team.get("/api/state").get_json()["config"]["roster"]
+    bad = [
+        dict(SCHEMA, name=""), dict(SCHEMA, cat="attaque"), dict(SCHEMA, rot=7),
+        dict(SCHEMA, players=[{"k": "a", "role": "ailier", "x": 1, "y": 1}]),
+        dict(SCHEMA, players=[{"k": "a", "role": "r4", "x": 30, "y": 1}]),
+        dict(SCHEMA, zones=[{"pts": [[0, 0], [1, 1]], "owner": "a"}]),
+        dict(SCHEMA, zones=[{"pts": [[0, 0], [1, 1], [2, 0]], "owner": "zz"}]),
+        dict(SCHEMA, opp=[[1, 1]] * 4),
+    ]
+    for s in bad:
+        assert team.put("/api/config", json={"roster": roster, "schemas": [s]}).status_code == 400, s
+    assert team.put("/api/config", json={"roster": roster, "schemas": [SCHEMA, SCHEMA]}).status_code == 400

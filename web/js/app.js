@@ -17,9 +17,11 @@
     { view: "league", label: "Classement", icon: "trophy", hash: "classement" },
     { view: "season", label: "Saison", icon: "chart", hash: "saison" },
     { view: "consignes", label: "Consignes", icon: "flag", hash: "consignes" },
+    { view: "schemas", label: "Schémas", icon: "board", hash: "schemas" },
     { view: "tuto", label: "Tuto", icon: "book", hash: "tuto" },
     { view: "team", label: "Équipe", icon: "users", hash: "equipe" },
-  ].filter((n) => n.view !== "league" || C.TEAM.league); // pas de classement sans championnat suivi (voir stator/teams.py)
+  ].filter((n) => n.view !== "league" || C.TEAM.league) // pas de classement sans championnat suivi (voir stator/teams.py)
+    .filter((n) => n.view !== "schemas" || C.TEAM.format !== 4); // schémas : terrain du 6x6 seulement pour l’instant
   const ROUTE_KEY = "asvp-stator-route";
   function routeFromHash() {
     const raw = (root.location.hash || "").replace("#", "");
@@ -145,6 +147,7 @@
 
     let view = route.view;
     if (view === "league" && !C.TEAM.league) view = "home";
+    if (view === "schemas" && C.TEAM.format === 4) view = "home";
     if ((view === "entry" || view === "match") && store.ready && !store.matches[route.matchId]) view = "home";
     if (view === "entry" && (!meValid || store.readOnly)) view = store.ready ? "match" : view;
     const em = store.ready && store.matches[route.matchId];
@@ -168,6 +171,7 @@
     else if (view === "league") body = html`<${LG.Standings} openSheet=${openSheet} />`;
     else if (view === "tuto" || view === "guide") body = html`<${root.StatorTuto.Tuto} anchor=${route.anchor} />`;
     else if (view === "consignes") body = html`<${P.ConsignesPage} key=${store.coach && store.coach.coach ? "coach" : "joueur"} me=${meValid} openSheet=${openSheet} />`;
+    else if (view === "schemas") body = html`<${root.StatorSchemas.SchemasPage} key=${store.coach && store.coach.coach ? "coach" : "joueur"} />`;
     else if (view === "team") body = html`<${S.Team} go=${go} openSheet=${openSheet} me=${meValid} />`;
     else body = html`<${M.Home} me=${meValid} go=${go} openSheet=${openSheet} />`;
 

@@ -69,6 +69,7 @@ def config_doc() -> dict | None:
                    for p in players],
         "templates": json.loads(get_setting("lineup_templates") or "[]"),
         "consignes": json.loads(get_setting("player_consignes") or "{}"),  # consignes perso de la saison
+        "schemas": json.loads(get_setting("schemas") or "[]"),  # schémas du coach : positions et zones
     }
 
 
@@ -203,6 +204,11 @@ def save_config(doc: dict, roles: set[str]) -> None:
         s = db.session.get(Setting, "player_consignes") or Setting(key="player_consignes")
         s.value = json.dumps(_consignes_perso(doc.get("consignes") or {}), ensure_ascii=False, separators=(",", ":"))
         db.session.add(s)
+    # Schémas (onglet Schémas) : même règle que les consignes perso, seul le coach connecté les change.
+    if "schemas" in doc and (coach.profile() is None or coach.is_coach()):
+        s = db.session.get(Setting, "schemas") or Setting(key="schemas")
+        s.value = json.dumps(_schemas(doc.get("schemas") or [], roles), ensure_ascii=False, separators=(",", ":"))
+        db.session.add(s)
     db.session.commit()
 
 
@@ -287,6 +293,87 @@ def _consignes(items) -> list[dict]:
         if text.strip():
             # Les postes ne sont écrits que s'il y en a : une consigne sans poste vaut pour toute l'équipe.
             out.append(dict({"text": text.strip(), "level": level}, **({"roles": roles} if roles else {})))
+    return out
+
+
+# Schémas du coach (onglet Schémas) : pastilles des joueurs, zones de responsabilité au sol et attaquants adverses,
+# en mètres sur notre demi-terrain vu de notre fond : x de 0 (gauche) à 9 (droite), y de 0 (filet) à 9 (fond).
+# Un peu de marge autour : un serveur derrière la ligne, un attaquant adverse de l'autre côté du filet (y < 0).
+SCHEMA_CATS = ("bloc", "reception", "service", "couverture", "autre")
+SCHEMAS_MAX = 60
+SCHEMA_X, SCHEMA_Y = (-2.0, 11.0), (-4.0, 11.0)
+SCHEMA_KEY_RE = re.compile(r"^[a-z0-9-]{1,16}$")
+
+
+def _coord(value, lo: float, hi: float) -> float:
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or value != value or not lo <= value <= hi:
+        raise InvalidData("Schéma : position hors du terrain.")
+    return round(float(value), 2)
+
+
+def _point(value) -> list[float]:
+    if not isinstance(value, (list, tuple)) or len(value) != 2:
+        raise InvalidData("Schéma : point invalide.")
+    return [_coord(value[0], *SCHEMA_X), _coord(value[1], *SCHEMA_Y)]
+
+
+def _schema_text(value, n: int, what: str) -> str:
+    if value is None:
+        return ""
+    if not isinstance(value, str) or len(value) > n:
+        raise InvalidData(f"{what} : {n} caractères au plus.")
+    return value.strip()
+
+
+def _schemas(value, roles: set[str]) -> list[dict]:
+    """Schémas types du coach : nom, catégorie, rotation (0 = toutes), commentaire, joueurs, zones, attaquants adverses."""
+    if not isinstance(value, list) or len(value) > SCHEMAS_MAX:
+        raise InvalidData(f"Schémas : {SCHEMAS_MAX} au plus.")
+    out, ids = [], set()
+    for s in value:
+        if not isinstance(s, dict):
+            raise InvalidData("Schéma invalide.")
+        sid = _check_id(s.get("id"), "schéma")
+        if sid in ids:
+            raise InvalidData("Deux schémas ont le même identifiant.")
+        ids.add(sid)
+        name = _schema_text(s.get("name"), 60, "Nom du schéma")
+        if not name:
+            raise InvalidData("Chaque schéma doit avoir un nom.")
+        cat = s.get("cat") or "autre"
+        if cat not in SCHEMA_CATS:
+            raise InvalidData("Schéma : catégorie inconnue.")
+        players = s.get("players") or []
+        if not isinstance(players, list) or len(players) > 8:
+            raise InvalidData("Schéma : 8 joueurs au plus.")
+        keys, clean_players = set(), []
+        for p in players:
+            if not isinstance(p, dict) or not isinstance(p.get("k"), str) or not SCHEMA_KEY_RE.match(p["k"]) or p["k"] in keys:
+                raise InvalidData("Schéma : joueur invalide.")
+            role = p.get("role") or ""
+            if role and role not in roles:
+                raise InvalidData(f"Schéma : poste inconnu ({role}).")
+            keys.add(p["k"])
+            clean_players.append({"k": p["k"], "role": role, "label": _schema_text(p.get("label"), 6, "Étiquette d'un joueur"),
+                                  "x": _coord(p.get("x"), *SCHEMA_X), "y": _coord(p.get("y"), *SCHEMA_Y)})
+        zones = s.get("zones") or []
+        if not isinstance(zones, list) or len(zones) > 16:
+            raise InvalidData("Schéma : 16 zones au plus.")
+        clean_zones = []
+        for z in zones:
+            pts = z.get("pts") if isinstance(z, dict) else None
+            if not isinstance(pts, list) or not 3 <= len(pts) <= 16:
+                raise InvalidData("Zone : de 3 à 16 points.")
+            owner = z.get("owner") or ""
+            if owner and owner not in keys:
+                raise InvalidData("Zone : rattachée à un joueur absent du schéma.")
+            clean_zones.append({"pts": [_point(pt) for pt in pts], "owner": owner, "text": _schema_text(z.get("text"), 120, "Consigne d'une zone")})
+        opp = s.get("opp") or []
+        if not isinstance(opp, list) or len(opp) > 3:
+            raise InvalidData("Schéma : 3 attaquants adverses au plus.")
+        out.append({"id": sid, "name": name, "cat": cat, "rot": _int(s.get("rot") or 0, "Rotation", 0, 6),
+                    "note": _schema_text(s.get("note"), CONSIGNE_MAX, "Commentaire du schéma"),
+                    "players": clean_players, "zones": clean_zones, "opp": [_point(pt) for pt in opp]})
     return out
 
 

@@ -518,6 +518,76 @@ select { min-height: 40px; border-radius: 10px; border: 1px solid var(--line-2);
 .cp-row textarea { min-height: 44px; field-sizing: content; max-height: 220px; }
 .cp-save { position: sticky; bottom: 0; z-index: 5; display: flex; justify-content: flex-end; align-items: center; gap: 12px; margin-top: 12px; padding: 10px 0; background: var(--bg); }
 @media (max-width: 1023px) { .cp-save { bottom: calc(60px + env(safe-area-inset-bottom, 0px)); } }
+
+/* ---------- Schémas du coach : demi-terrain en SVG (mètres), joueurs, zones de responsabilité ---------- */
+.sc-court { display: block; width: 100%; height: auto; border-radius: 12px; user-select: none; -webkit-user-select: none; }
+.sc-court.edit { touch-action: none; }
+.sc-court.edit .sc-pl, .sc-court.edit .sc-opp, .sc-court.edit .sc-zone, .sc-court.edit .sc-vertex { cursor: grab; }
+.sc-free { fill: var(--surface-2); }
+.sc-opp-side { fill: var(--line); opacity: 0.55; }
+.sc-side-txt { font-size: 0.42px; font-weight: 800; letter-spacing: 0.08px; text-transform: uppercase; fill: var(--muted); text-anchor: middle; }
+.sc-floor { fill: var(--court); }
+.sc-num { font-family: var(--font-display); font-size: 0.8px; font-weight: 800; fill: var(--court-line); opacity: 0.5; text-anchor: start; dominant-baseline: central; pointer-events: none; }
+.sc-line { fill: none; stroke: var(--court-line); stroke-width: 0.08; pointer-events: none; }
+.sc-net { stroke: var(--ink); stroke-width: 0.16; stroke-linecap: round; pointer-events: none; }
+.sc-antenna { stroke: var(--bad); stroke-width: 0.1; pointer-events: none; }
+.sc-zone { fill: var(--p-none); fill-opacity: 0.2; stroke: var(--p-none); stroke-width: 0.05; stroke-dasharray: 0.18 0.1; stroke-linejoin: round; }
+.sc-zone.on { fill-opacity: 0.32; stroke-width: 0.08; stroke-dasharray: none; }
+.sc-zone-txt { font-size: 0.36px; font-weight: 700; fill: var(--ink); text-anchor: middle; dominant-baseline: central; paint-order: stroke; stroke: var(--court); stroke-width: 0.12px; stroke-linejoin: round; pointer-events: none; }
+.sc-pl .sc-dot { fill: var(--p-none); stroke: var(--surface); stroke-width: 0.06; }
+.sc-pl text { font-size: 0.42px; font-weight: 800; fill: var(--surface); text-anchor: middle; dominant-baseline: central; pointer-events: none; }
+.sc-ring { fill: none; stroke: var(--focus); stroke-width: 0.08; }
+.sc-hit { fill: transparent; }
+.sc-opp circle:not(.sc-hit) { fill: var(--bad-bg); stroke: var(--bad); stroke-width: 0.07; }
+.sc-opp path { stroke: var(--bad); stroke-width: 0.1; stroke-linecap: round; pointer-events: none; }
+.sc-opp.on circle:not(.sc-hit) { stroke-width: 0.12; }
+.sc-vertex circle:not(.sc-hit) { fill: var(--surface); stroke: var(--ink); stroke-width: 0.06; }
+.sc-vertex.on circle:not(.sc-hit) { fill: var(--focus); stroke: var(--surface); }
+.sc-zone.pos-passeur { fill: var(--p-passeur); stroke: var(--p-passeur); } .sc-pl.pos-passeur .sc-dot { fill: var(--p-passeur); }
+.sc-zone.pos-pointu { fill: var(--p-pointu); stroke: var(--p-pointu); } .sc-pl.pos-pointu .sc-dot { fill: var(--p-pointu); }
+.sc-zone.pos-r4 { fill: var(--p-r4); stroke: var(--p-r4); } .sc-pl.pos-r4 .sc-dot { fill: var(--p-r4); }
+.sc-zone.pos-central { fill: var(--p-central); stroke: var(--p-central); } .sc-pl.pos-central .sc-dot { fill: var(--p-central); }
+.sc-zone.pos-libero { fill: var(--p-libero); stroke: var(--p-libero); } .sc-pl.pos-libero .sc-dot { fill: var(--p-libero); }
+.sc-filters { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; justify-content: space-between; }
+.sc-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
+.sc-card { width: 100%; height: 100%; display: flex; flex-direction: column; gap: 8px; padding: 8px; text-align: left; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); color: var(--ink); }
+.sc-card:hover { border-color: var(--line-2); box-shadow: var(--shadow); }
+.sc-card-t { display: flex; flex-direction: column; gap: 2px; padding: 0 4px 4px; }
+.sc-card-t small { color: var(--muted); font-size: 12.5px; }
+.sc-view { display: flex; flex-direction: column; gap: 12px; }
+.sc-view .sc-court { max-width: 520px; margin: 0 auto; }
+.sc-legend { display: flex; flex-direction: column; gap: 8px; }
+.sc-legend ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.sc-legend li { display: flex; align-items: baseline; gap: 10px; font-weight: 600; }
+.sc-chip { flex: none; min-width: 34px; text-align: center; border-radius: 999px; padding: 1px 8px; font-size: 12.5px; font-weight: 800; color: var(--surface); background: var(--p-none); }
+.sc-legend li.pos-passeur .sc-chip { background: var(--p-passeur); } .sc-legend li.pos-pointu .sc-chip { background: var(--p-pointu); }
+.sc-legend li.pos-r4 .sc-chip { background: var(--p-r4); } .sc-legend li.pos-central .sc-chip { background: var(--p-central); }
+.sc-legend li.pos-libero .sc-chip { background: var(--p-libero); }
+.sc-note { display: flex; gap: 8px; color: var(--ink-2); white-space: pre-line; }
+.sc-note .ico { margin-top: 2px; }
+.sc-actions { padding-top: 4px; border-top: 1px solid var(--line); }
+.sc-edit-grid { display: grid; gap: 14px; }
+@media (min-width: 900px) { .sc-edit-grid { grid-template-columns: minmax(0, 1.25fr) minmax(280px, 1fr); align-items: start; } }
+.sc-court-card { padding: 10px; gap: 10px; }
+.sc-side { display: flex; flex-direction: column; gap: 14px; }
+.sc-panel { display: flex; flex-direction: column; gap: 10px; }
+.sc-save .muted, .sc-save .warn { margin-right: auto; }
+/* Présentation : plein écran sombre, le terrain le plus grand possible, la légende à côté en paysage. */
+.sc-present { position: fixed; inset: 0; z-index: 70; background: var(--band); color: var(--band-ink); display: flex; flex-direction: column; padding: max(10px, env(safe-area-inset-top, 0px)) var(--gutter-r) max(12px, env(safe-area-inset-bottom, 0px)) var(--gutter-l); gap: 10px; touch-action: pan-y; }
+.sc-p-head { display: flex; align-items: center; gap: 12px; }
+.sc-p-head > div { flex: 1; min-width: 0; }
+.sc-p-head h2 { font-family: var(--font-display); font-weight: 800; font-size: 26px; text-transform: uppercase; line-height: 1.05; }
+.sc-p-head span { color: var(--band-muted); font-size: 13px; }
+.sc-p-count { font-weight: 700; font-variant-numeric: tabular-nums; }
+.sc-p-body { flex: 1; min-height: 0; display: grid; gap: 14px; grid-template-rows: minmax(0, 1fr) auto; justify-items: center; }
+.sc-p-body .sc-court { width: auto; height: 100%; max-width: 100%; }
+.sc-p-body .sc-legend { width: 100%; max-width: 640px; color: var(--band-ink); }
+.sc-p-body .sc-note { color: var(--band-muted); }
+@media (orientation: landscape) and (min-width: 700px) {
+  .sc-p-body { grid-template-rows: minmax(0, 1fr); grid-template-columns: auto minmax(220px, 340px); align-items: center; justify-content: center; }
+  .sc-p-body .sc-legend { font-size: 17px; }
+}
+.sc-p-nav { display: flex; justify-content: space-between; gap: 10px; }
 .note-preview { border-left: 3px solid var(--cta); padding-left: 12px; display: flex; flex-direction: column; gap: 6px; }
 .prep-card { gap: 10px; }
 .prep-wrap { gap: 0; }
@@ -1238,6 +1308,7 @@ a.coach-team:hover { background: var(--band-wash); border-color: var(--band-line
 <script src="js/io.js"></script>
 <script src="js/league.js"></script>
 <script src="js/lineup.js"></script>
+<script src="js/schemas.js"></script>
 <script src="js/entry.js"></script>
 <script src="js/views-match.js"></script>
 <script src="js/views-season.js"></script>

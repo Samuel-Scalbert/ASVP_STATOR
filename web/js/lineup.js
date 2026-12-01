@@ -505,5 +505,5 @@
     </div>`;
   }
 
-  root.StatorPrep = { Court, LineupView, LineupEditor, LineupCard, ConsignesCard, ConsignesEditor, ConsignesView, ConsignesPage, PrepTab, Upcoming, hasPrep, warmup, roleLabel };
+  root.StatorPrep = { Court, LineupView, LineupEditor, LineupCard, ConsignesCard, ConsignesEditor, ConsignesView, ConsignesPage, PrepTab, Upcoming, hasPrep, warmup, roleLabel, coachMode };
 })(window);
