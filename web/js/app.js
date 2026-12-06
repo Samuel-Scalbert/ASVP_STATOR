@@ -1,7 +1,7 @@
 /* ASVP Stator — application : navigation, en-tête, fenêtres, démarrage. */
 (function (root) {
   "use strict";
-  const { html, render, useState, useEffect, Component } = root.htmPreact;
+  const { html, render, useState, useEffect, useRef, Component } = root.htmPreact;
   const C = root.StatorCore;
   const { store, q, api, init, lsGet, lsSet } = root.StatorStore;
   const U = root.StatorUI;
@@ -25,12 +25,27 @@
     .filter((n) => n.view !== "schemas" || C.TEAM.format !== 4); // schémas : terrain du 6x6 seulement pour l’instant
   const ROUTE_KEY = "asvp-stator-route";
   function routeFromHash() {
-    const raw = (root.location.hash || "").replace("#", "");
+    const raw = decodeURIComponent((root.location.hash || "").replace("#", ""));
     const h = raw === "guide" ? "tuto" : raw; // ancien nom de l’onglet
     if (h === "nouveautes") return { view: "news" }; // page hors des onglets, ouverte par la pastille
+    const parts = h.split("/");
+    if (parts[0] === "match" && parts[1]) return { view: "match", matchId: parts[1] };
+    if (parts[0] === "saisie" && parts[1]) return Object.assign({ view: "entry", matchId: parts[1] }, parts[2] ? { playerId: parts[2] } : {});
     const n = NAV.find((x) => x.hash === h);
     return n ? { view: n.view } : null;
   }
+  /* Adresse d’un écran (#matchs, #match/<id>, #saisie/<match>/<joueur>…) : le bouton retour du navigateur
+     revient à l’écran précédent au lieu de quitter l’app, et un rechargement rouvre le même écran. */
+  function hashFor(r) {
+    if (r.view === "news") return "#nouveautes";
+    if (r.view === "match") return "#match/" + encodeURIComponent(r.matchId);
+    if (r.view === "entry") return "#saisie/" + encodeURIComponent(r.matchId) + (r.playerId ? "/" + encodeURIComponent(r.playerId) : "");
+    const n = NAV.find((x) => x.view === r.view);
+    return "#" + (n ? n.hash : "matchs");
+  }
+  /* Écrans de premier niveau (onglets, Nouveautés) : ils ne s’empilent pas dans l’historique. */
+  const isTop = (r) => r.view !== "match" && r.view !== "entry";
+  const sameRoute = (a, b) => !!a && !!b && a.view === b.view && (a.matchId || "") === (b.matchId || "") && (a.playerId || "") === (b.playerId || "");
 
   /* Si un écran plante, on affiche une sortie au lieu de figer l’app. */
   class Boundary extends Component {
@@ -127,16 +142,75 @@
       lsSet(ROUTE_KEY, route);
       try { if (root.claude && root.claude.hot && root.claude.hot.snapshot) root.claude.hot.snapshot(() => ({ route })); } catch (e) { /* pas de rechargement à chaud */ }
     }, [route]);
+    /* Historique du navigateur : une entrée par écran. On ouvre toujours l’app avec l’accueil en dessous :
+       « retour » depuis un match ouvert directement (lien, app rouverte) ramène à l’accueil, pas hors de l’app. */
+    const hist = useRef(null);
+    const pending = useRef(null); // saut dans l’historique en cours : écran à poser à l’arrivée
     useEffect(() => {
-      const onHash = () => { const r = routeFromHash(); if (r) setRoute(r); };
-      root.addEventListener("hashchange", onHash);
-      return () => root.removeEventListener("hashchange", onHash);
+      const home = { view: "home" };
+      const cur = root.history.state;
+      try {
+        if (cur && typeof cur.stator === "number" && sameRoute(cur.route, route)) {
+          // Rechargement de la page : l’historique est déjà en place, on le reprend tel quel.
+          hist.current = { stack: [], pos: cur.stator };
+          hist.current.stack[cur.stator] = route;
+        } else if (sameRoute(route, home)) {
+          root.history.replaceState({ stator: 0, route: home }, "", hashFor(home));
+          hist.current = { stack: [home], pos: 0 };
+        } else {
+          root.history.replaceState({ stator: 0, route: home }, "", hashFor(home));
+          root.history.pushState({ stator: 1, route }, "", hashFor(route));
+          hist.current = { stack: [home, route], pos: 1 };
+        }
+      } catch (e) { hist.current = null; /* historique indisponible (page intégrée) : navigation sans retour */ }
+      const onPop = (e) => {
+        const st = e.state;
+        let r = st && st.route ? st.route : routeFromHash() || { view: "home" }; // adresse tapée à la main
+        const p = pending.current;
+        if (p && st && st.stator === p.index) {
+          // Arrivée d’un saut (vers l’accueil ou vers un onglet) : on remplace l’entrée par l’écran voulu.
+          pending.current = null;
+          r = p.route;
+          try { root.history.replaceState({ stator: p.index, route: r }, "", hashFor(r)); } catch (err) { /* sans historique */ }
+        }
+        if (hist.current) {
+          if (st && typeof st.stator === "number") { hist.current.pos = st.stator; hist.current.stack[st.stator] = r; }
+          else { hist.current.stack = hist.current.stack.slice(0, hist.current.pos + 1).concat([r]); hist.current.pos++; }
+        }
+        setSheet(null); // retour avec une fenêtre ouverte : on la ferme avec l’écran
+        if (r.view === "match") setSub(r.sub || "synthese");
+        setRoute(r);
+        root.scrollTo(0, 0);
+      };
+      root.addEventListener("popstate", onPop);
+      return () => root.removeEventListener("popstate", onPop);
     }, []);
 
-    const go = (r) => {
-      if (r.view === "entry" && !me) { setSheet({ type: "who", then: r }); return; }
+    const go = (r, picked) => {
+      if (r.view === "entry" && !me && !picked) { setSheet({ type: "who", then: r }); return; }
       if (r.view === "match" && r.sub) setSub(r.sub);
       else if (r.view === "match" && (!route.matchId || route.matchId !== r.matchId)) setSub("synthese");
+      const h = hist.current;
+      if (h && sameRoute(h.stack[h.pos], r)) { setRoute(r); root.scrollTo(0, 0); return; } // déjà sur cet écran
+      /* Règle de toute l’app : l’accueil est toujours la première entrée, un onglet la deuxième, et seuls
+         les matchs et la saisie s’empilent au-dessus. « Retour » ramène donc toujours vers l’accueil :
+         onglet → accueil ; match → onglet ou accueil d’où on l’a ouvert ; saisie → match → … */
+      if (h && isTop(r) && h.pos > 0) {
+        const index = r.view === "home" ? 0 : 1;
+        if (h.pos === index) {
+          h.stack[index] = r;
+          try { root.history.replaceState({ stator: index, route: r }, "", hashFor(r)); } catch (e) { /* sans historique */ }
+          setRoute(r); root.scrollTo(0, 0); return;
+        }
+        if (h.pos > index) { pending.current = { index, route: r }; root.history.go(index - h.pos); return; }
+      }
+      // Les boutons « retour » de l’app (vers l’écran d’où on vient) reculent dans l’historique au lieu d’empiler.
+      if (h && h.pos > 0 && sameRoute(h.stack[h.pos - 1], r)) { root.history.back(); return; }
+      if (h) {
+        h.stack = h.stack.slice(0, h.pos + 1).concat([r]);
+        h.pos++;
+        try { root.history.pushState({ stator: h.pos, route: r }, "", hashFor(r)); } catch (e) { /* sans historique */ }
+      }
       setRoute(r);
       root.scrollTo(0, 0);
     };
@@ -170,7 +244,7 @@
     } else if (view === "match") {
       body = html`<${M.MatchView} matchId=${route.matchId} me=${meValid} go=${go} openSheet=${openSheet} sub=${sub} setSub=${setSub} />`;
     } else if (view === "newmatch") body = html`<${M.NewMatch} go=${go} />`;
-    else if (view === "season") body = html`<${S.Season} go=${go} />`;
+    else if (view === "season") body = html`<${S.Season} go=${go} me=${meValid} />`;
     else if (view === "league") body = html`<${LG.Standings} openSheet=${openSheet} />`;
     else if (view === "tuto" || view === "guide") body = html`<${root.StatorTuto.Tuto} anchor=${route.anchor} />`;
     else if (view === "consignes") body = html`<${P.ConsignesPage} key=${store.coach && store.coach.coach ? "coach" : "joueur"} me=${meValid} openSheet=${openSheet} />`;
@@ -184,7 +258,7 @@
       if (sheet.type === "help") sheetEl = html`<${Sheet} title=${"Comment compter : " + C.SKILL[sheet.sk].long} onClose=${close}><${M.SkillHelp} sk=${sheet.sk} /><//>`;
       else if (sheet.type === "who") sheetEl = html`<${Sheet} title="Qui es-tu ?" onClose=${close}>
         <p class="muted">Choisis ton nom : il reste mémorisé sur cet appareil. Tu peux aussi remplir la fiche d’${C.g("un coéquipier", "une coéquipière")}.</p>
-        <${M.WhoGrid} me=${meValid} onPick=${(id) => { setMe(id); close(); if (sheet.then) { setRoute(sheet.then); root.scrollTo(0, 0); } }} /><//>`;
+        <${M.WhoGrid} me=${meValid} onPick=${(id) => { setMe(id); close(); if (sheet.then) go(sheet.then, true); }} /><//>`;
       else if (sheet.type === "match-form") {
         const upcoming = sheet.m ? q.isUpcoming(sheet.m) : !!sheet.upcoming;
         const title = upcoming ? (sheet.m ? "Match à venir" : "Ajouter un match à venir") : sheet.m ? "Modifier le match" : "Nouveau match";
@@ -248,8 +322,9 @@
         <div class="side-foot">
           ${coach ? html`<${CoachTeams} onLogout=${() => api.coachLogout()} />`
             : store.coach && store.coach.available ? html`<button type="button" class="coach-in" onClick=${() => setSheet({ type: "coach-login" })}><${Icon} name="lock" size=${15} />Espace coach</button>` : null}
-          <button type="button" class=${cx("news-link", view === "news" && "on", N.unseen() && "dot")} onClick=${() => go({ view: "news" })} aria-current=${view === "news" ? "page" : null}>
-            <${Icon} name="bell" size=${16} /><span>Nouveautés</span>${N.unseen() ? html`<span class="news-dot" aria-label="non lues"></span>` : null}</button>
+          <button type="button" class=${cx("news-link", view === "news" && "on", N.unseen() && "has-new")} onClick=${() => go({ view: "news" })} aria-current=${view === "news" ? "page" : null}
+            aria-label=${N.unseen() ? "Nouveautés : une nouvelle version à découvrir" : "Nouveautés"}>
+            <${Icon} name="bell" size=${16} /><span>Nouveautés</span>${N.unseen() ? html`<span class="news-pill">Nouveau</span>` : null}</button>
           <${ThemeToggle} />
           <button class="me-chip" onClick=${() => setSheet({ type: "who" })} aria-label=${C.g("Changer de joueur", "Changer de joueuse")}>
             <span class="me-k">${meValid ? C.g("Connecté en tant que", "Connectée en tant que") : "Pour saisir"}</span><span class="me-v">${meValid ? q.name(meValid) : "Qui es-tu ?"}</span></button>
@@ -263,8 +338,8 @@
           <button class="brand" onClick=${() => go({ view: "home" })} aria-label=${C.TEAM.app + ", accueil"}><${Logo} size=${30} /><span>${q.us()} <b>Stator</b></span></button>
           <${SyncBadge} />
           ${coach && html`<button type="button" class="icon-btn on-band coach-switch" onClick=${() => setSheet({ type: "coach" })} aria-label="Changer d’équipe (coach)" title="Changer d’équipe"><${Icon} name="swap" size=${20} /></button>`}
-          <button type="button" class="icon-btn on-band news-btn" onClick=${() => go({ view: "news" })} aria-label=${N.unseen() ? "Nouveautés, non lues" : "Nouveautés"} title="Nouveautés">
-            <${Icon} name="bell" size=${20} />${N.unseen() ? html`<span class="news-dot"></span>` : null}</button>
+          <button type="button" class=${cx("icon-btn on-band news-btn", N.unseen() && "has-new")} onClick=${() => go({ view: "news" })} aria-label=${N.unseen() ? "Nouveautés : une nouvelle version à découvrir" : "Nouveautés"} title="Nouveautés">
+            <${Icon} name="bell" size=${20} />${N.unseen() ? html`<span class="news-pill">Nouveau</span>` : null}</button>
           <${ThemeToggle} compact />
           <button class="me-chip" onClick=${() => setSheet({ type: "who" })} aria-label=${C.g("Changer de joueur", "Changer de joueuse")}>${meValid ? q.name(meValid) : "Qui es-tu ?"}</button>
         </div>

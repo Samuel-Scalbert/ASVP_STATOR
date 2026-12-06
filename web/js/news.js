@@ -13,6 +13,14 @@
   /* Du plus récent au plus ancien. six : seulement pour le 6x6 (onglet Schémas). Textes pour toute l’équipe,
      sans jargon technique. */
   const NEWS = [
+    { v: "1.26.0", date: "2026-12-06", title: "Fiche perso étoffée, sets joués, bouton retour", items: [
+      "Saison : en choisissant un nom (ou « Mes stats »), une fiche perso en couleur : sets joués, présence set par set, points et fautes par set comparés à l’équipe, d’où viennent les points, meilleur match, et chaque geste comparé à l’équipe.",
+      "Les sets joués deviennent une stat : un set compte comme joué dès qu’il y a une action dans ta fiche. Les moyennes « par set » ne comptent que ces sets : jouer peu de sets ne fait pas baisser tes chiffres.",
+      "Le tableau des " + C.g("joueurs", "joueuses") + " de la saison gagne les colonnes Sets joués et Points par set.",
+      "Le bouton retour du téléphone ou du navigateur ne ferme plus l’app : depuis un onglet ou la page d’un match, il ramène à l’accueil ; depuis la saisie, il revient au match.",
+      "Le bouton Nouveautés s’encadre en orange quand une nouvelle version est à découvrir.",
+      "Réception : le bloc s’appelle simplement « Réception », avec les colonnes Sur service, Sur attaque et Sur relance.",
+    ] },
     { v: "1.25.0", date: "2026-12-06", title: "Réceptions par situation, binômes plus souples", items: [
       "Réception : chaque réception se compte selon ce que l’adversaire envoie, son service, son attaque ou sa relance (balle facile). Trois résultats : Bonne (sur la zone de passe), En l’air (jouable, passe gênée), Ratée (zippette ou ballon perdu).",
       "Le bilan de chaque fiche et la page du match donnent le taux de bonnes réceptions sur service, sur attaque et sur relance.",

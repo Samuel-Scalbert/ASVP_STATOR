@@ -7,8 +7,102 @@
   const U = root.StatorUI;
   const { Icon, RateChip, RateChart, LevelLegend, cx, pct, signed, plural, fmtDate, shortDate } = U;
 
+  /* ---------- Sets joués et moyennes par set ---------- */
+  const nf = (x) => (x == null || !Number.isFinite(x) ? "–" : x.toLocaleString("fr-FR", { maximumFractionDigits: 1 }));
+  /* Nombre de sets d’un match : le score, sinon le dernier set où quelqu’un a saisi. */
+  function setCountOf(m) {
+    let n = C.matchSetCount(m);
+    q.statsOf(m.id).forEach((d) => C.setsArray(d).forEach((set, i) => { if (C.countActions(set)) n = Math.max(n, i + 1); }));
+    return n;
+  }
+  /* Saison d’un joueur sur les matchs où sa fiche est remplie : un set compte comme joué s’il y a au moins
+     une action saisie dedans (c’est ce que dit la saisie : « Aucune stat sur ce set : pas joué ? »). */
+  function playerSeason(pid, withData) {
+    const per = withData.filter((m) => C.isFilled(q.doc(m.id, pid))).map((m) => {
+      const sets = C.setsArray(q.doc(m.id, pid));
+      const n = setCountOf(m);
+      const flags = Array.from({ length: n }, (_, i) => C.countActions(sets[i]) > 0);
+      return { m, sets, flags, played: flags.filter(Boolean).length, sl: C.scoreLine(sets) };
+    });
+    const all = [].concat.apply([], per.map((x) => x.sets));
+    const sl = C.scoreLine(all);
+    const played = per.reduce((t, x) => t + x.played, 0), total = per.reduce((t, x) => t + x.flags.length, 0);
+    return { per, all, sl, n: per.length, played, total, pps: played ? sl.P / played : null, fps: played ? sl.F / played : null };
+  }
+
+  /* ---------- Fiche perso : sets joués, moyennes par set, gestes comparés à l’équipe ---------- */
+  function PersoCard({ pid, withData, rows }) {
+    const me = playerSeason(pid, withData);
+    if (!me.n) return html`<section class="card perso-card"><h2 class="h-sec">Fiche de ${q.name(pid)}</h2><p class="muted">Aucune fiche remplie pour l’instant.</p></section>`;
+    // L’équipe : toutes les fiches de ces matchs, pour comparer les taux et les moyennes par set.
+    const team = rows.reduce((t, r) => ({ P: t.P + r.P, F: t.F + r.F, played: t.played + r.played }), { P: 0, F: 0, played: 0 });
+    const teamSets = [].concat.apply([], withData.map((m) => [].concat.apply([], q.statsOf(m.id).filter((d) => C.isFilled(d)).map((d) => C.setsArray(d)))));
+    const tPps = team.played ? team.P / team.played : null, tFps = team.played ? team.F / team.played : null;
+    const share = me.total ? me.played / me.total : 0;
+    const ranked = rows.filter((r) => r.played).slice().sort((a, b) => b.played - a.played);
+    const rank = ranked.findIndex((r) => r.p.id === pid) + 1;
+    const poste = (q.roster().find((p) => p.id === pid) || {}).poste || "none";
+    const pts = me.sl.pts, ptsTotal = pts.attaque + pts.service + pts.bloc;
+    const best = me.per.slice().sort((a, b) => b.sl.P - a.sl.P || b.sl.diff - a.sl.diff)[0];
+    const per = (v) => (me.played ? nf(v / me.played) + " par set" : "");
+    const cmpTxt = (mine, ref) => (mine == null || ref == null ? "" : mine > ref ? "au-dessus" : mine < ref ? "en dessous" : "comme");
+    return html`<section class=${"card perso-card pos-" + poste}>
+      <div class="perso-head"><span class="vb-dot"></span><h2 class="h-sec">Fiche de ${q.name(pid)}</h2>
+        ${q.posteLabel(pid) ? html`<span class="perso-poste">${q.posteLabel(pid)}</span>` : null}
+        <small class="muted">${plural(me.n, "match avec une fiche", "matchs avec une fiche")}</small></div>
+
+      <div class="perso-kpis">
+        <div class="pk pk-sets"><span class="pk-l">Sets joués</span><span class="pk-v">${me.played}<small> / ${me.total}</small></span>
+          <span class="pk-bar" role="img" aria-label=${pct(share) + " des sets joués"}><span style=${{ width: Math.round(share * 100) + "%" }}></span></span>
+          <span class="pk-s">${pct(share)} des sets${rank ? " · " + rank + (rank === 1 ? "er" : "e") + " de l’équipe" : ""}</span></div>
+        <div class="pk pk-pts"><span class="pk-l">Points marqués</span><span class="pk-v">${me.sl.P}</span>
+          <span class="pk-s"><b>${per(me.sl.P)}</b>${tPps != null ? " · équipe " + nf(tPps) : ""}</span></div>
+        <div class="pk pk-flt"><span class="pk-l">Fautes</span><span class="pk-v">${me.sl.F}</span>
+          <span class="pk-s"><b>${per(me.sl.F)}</b>${tFps != null ? " · équipe " + nf(tFps) : ""}</span></div>
+        <div class=${cx("pk pk-diff", me.sl.diff > 0 && "pos", me.sl.diff < 0 && "neg")}><span class="pk-l">Points − fautes</span><span class="pk-v">${signed(me.sl.diff)}</span>
+          <span class="pk-s">${me.played ? html`<b>${(me.sl.diff > 0 ? "+" : "") + nf(me.sl.diff / me.played)} par set</b>` : ""}${me.played && tPps != null ? " · " + cmpTxt(me.sl.diff / me.played, tPps - tFps) + " de l’équipe" : ""}</span></div>
+      </div>
+      <p class="muted small">Les moyennes « par set » comptent seulement les sets joués : peu de sets joués ne fait pas baisser les chiffres.</p>
+
+      <div class="perso-grid">
+        <div>
+          <h3 class="h-sub">Présence set par set</h3>
+          <ul class="presence">${me.per.slice().reverse().map((x) => html`<li key=${x.m.id}>
+            <span class="pr-opp">${x.m.opponent}<small>${shortDate(x.m.date)}</small></span>
+            <span class="pr-sets" role="img" aria-label=${x.played + " sets joués sur " + x.flags.length}>${x.flags.map((f, i) => html`<span key=${i} class=${cx("pr-set", f && "on")} title=${"Set " + (i + 1) + (f ? " : joué" : " : pas joué")}>${i + 1}</span>`)}</span>
+            <span class="pr-n">${x.played}/${x.flags.length}</span>
+            <span class=${cx("pr-pts", x.sl.diff > 0 && "pos", x.sl.diff < 0 && "neg")} title="Points marqués − fautes sur le match">${signed(x.sl.diff)}</span></li>`)}</ul>
+          ${best && best.sl.P ? html`<p class="perso-best"><${Icon} name="trophy" size=${16} /><span>Meilleur match : <b>${plural(best.sl.P, "point", "points")}</b> contre ${best.m.opponent} (${shortDate(best.m.date)}${best.played ? ", " + plural(best.played, "set joué", "sets joués") : ""})</span></p>` : null}
+
+          <h3 class="h-sub">D’où viennent les points</h3>
+          ${ptsTotal ? html`<div class="pts-bar" role="img" aria-label=${"Attaque " + pts.attaque + ", service " + pts.service + ", bloc " + pts.bloc}>
+              ${[["attaque", "Attaque"], ["service", "Service"], ["bloc", "Bloc"]].filter(([k]) => pts[k]).map(([k, l]) => html`<span key=${k} class=${"pb-" + k} style=${{ flexGrow: pts[k] }} title=${l + " : " + pts[k]}>${pts[k]}</span>`)}</div>
+            <ul class="pts-legend">${[["attaque", "Attaque"], ["service", "Service"], ["bloc", "Bloc"]].map(([k, l]) => html`<li key=${k}><span class=${"sw pb-" + k}></span>${l} ${pts[k]}</li>`)}</ul>`
+            : html`<p class="muted small">Pas encore de point marqué.</p>`}
+        </div>
+
+        <div>
+          <h3 class="h-sub">Geste par geste, comparé à l’équipe</h3>
+          <div class="perso-skills">${C.SKILLS.map((s) => {
+            const r = C.sumSkill(me.all, s.key), t = C.sumSkill(teamSets, s.key);
+            const gap = r.total && t.total ? Math.round((r.rate - t.rate) * 100) : null;
+            const sit = s.situations.length ? U.colsText(s.key, me.all) : "";
+            return html`<div class="ps-row" key=${s.key}>
+              <div class="ps-head"><b>${s.label}</b><${RateChip} r=${r} />
+                ${gap != null ? html`<span class=${cx("ps-gap", gap > 0 && "pos", gap < 0 && "neg")} title=${"Équipe : " + pct(t.rate) + " (" + t.ok + "/" + t.total + ")"}>${gap > 0 ? "▲ +" + gap : gap < 0 ? "▼ " + gap : "="} · équipe ${pct(t.rate)}</span>` : null}</div>
+              <${U.DistBar} skill=${s.key} r=${r} />
+              <div class="dist-txt">${r.total ? U.distText(s.key, r) + (me.played ? " · " + nf(r.total / me.played) + " par set" : "") : "Aucune action saisie"}</div>
+              ${sit ? html`<div class="dist-txt dist-sit">${s.outcomes[s.success[0]].label} ${sit}</div>` : null}
+            </div>`;
+          })}</div>
+          <${LevelLegend} />
+        </div>
+      </div>
+    </section>`;
+  }
+
   /* ---------- Saison ---------- */
-  function Season({ go }) {
+  function Season({ go, me: meId }) {
     const [who, setWho] = useState("team");
     const [sort, setSort] = useState({ k: "P", dir: -1 });
     const matches = q.played().slice().reverse();
@@ -23,12 +117,10 @@
     const series = withData.filter((m) => who === "team" || C.isFilled(q.doc(m.id, who)));
     const chartSkills = ["service", "reception", "passe", "attaque"];
     const rows = q.roster().map((p) => {
-      const ms = withData.filter((m) => C.isFilled(q.doc(m.id, p.id)));
-      const all = [].concat.apply([], ms.map((m) => C.setsArray(q.doc(m.id, p.id))));
-      const sl = C.scoreLine(all);
+      const ps = playerSeason(p.id, withData);
       const rates = {};
-      ["service", "reception", "passe", "attaque", "bloc"].forEach((k) => { rates[k] = C.sumSkill(all, k); });
-      return { p, n: ms.length, sl, rates, P: sl.P, F: sl.F, diff: sl.diff };
+      ["service", "reception", "passe", "attaque", "bloc"].forEach((k) => { rates[k] = C.sumSkill(ps.all, k); });
+      return { p, n: ps.n, sl: ps.sl, rates, P: ps.sl.P, F: ps.sl.F, diff: ps.sl.diff, played: ps.played, total: ps.total, pps: ps.pps == null ? -1 : ps.pps };
     }).filter((r) => r.n > 0);
     const val = (r, k) => (k in r ? r[k] : r.rates[k] && r.rates[k].rate == null ? -1 : r.rates[k].rate);
     if (sort.dir === -1) rows.sort((a, b) => val(b, sort.k) - val(a, sort.k) || a.p.name.localeCompare(b.p.name));
@@ -54,7 +146,10 @@
           <option value="team">L’équipe</option>
           ${q.roster().map((p) => html`<option key=${p.id} value=${p.id}>${p.name}</option>`)}
         </select>
+        ${meId && who !== meId ? html`<button type="button" class="btn ghost sm" onClick=${() => setWho(meId)}><${Icon} name="chart" size=${16} />Mes stats</button>` : null}
       </div>
+
+      ${who !== "team" ? html`<${PersoCard} key=${who} pid=${who} withData=${withData} rows=${rows} />` : null}
 
       <section class="card">
         <h2 class="h-sec">Taux de transformation, match par match · ${whoName}</h2>
@@ -77,15 +172,15 @@
         <h2 class="h-sec">${C.g("Joueurs", "Joueuses")} sur la saison</h2>
         ${!rows.length ? html`<p class="muted">Les totaux apparaîtront après les premières saisies.</p>` : html`
         <div class="tbl-wrap"><table class="tbl rates">
-          <thead><tr><th scope="col" class="left">${C.g("Joueur", "Joueuse")}</th>${th("n", "Matchs")}${th("P", "Points")}${th("F", "Fautes")}${th("diff", "+/−")}
+          <thead><tr><th scope="col" class="left">${C.g("Joueur", "Joueuse")}</th>${th("n", "Matchs")}${th("played", "Sets", "joués")}${th("P", "Points")}${th("pps", "Pts/set")}${th("F", "Fautes")}${th("diff", "+/−")}
             ${["service", "reception", "passe", "attaque"].map((k) => th(k, C.SKILL[k].label))}</tr></thead>
           <tbody>${rows.map((r) => html`<tr key=${r.p.id} class=${who === r.p.id ? "hl" : ""}>
-            <th scope="row" class="left"><button class="linkish" onClick=${() => setWho(r.p.id)}>${r.p.name}</button>${q.posteLabel(r.p.id) ? html`<small>${q.posteLabel(r.p.id)}</small>` : null}</th>
-            <td>${r.n}</td><td><b>${r.P}</b></td><td>${r.F}</td><td><span class=${cx("diff-n", r.diff > 0 && "pos", r.diff < 0 && "neg")}>${signed(r.diff)}</span></td>
+            <th scope="row" class="left"><button class="linkish" onClick=${() => { setWho(r.p.id); root.scrollTo({ top: 0, behavior: "smooth" }); }}>${r.p.name}</button>${q.posteLabel(r.p.id) ? html`<small>${q.posteLabel(r.p.id)}</small>` : null}</th>
+            <td>${r.n}</td><td>${r.played}<small>/${r.total}</small></td><td><b>${r.P}</b></td><td>${r.pps >= 0 ? nf(r.pps) : "–"}</td><td>${r.F}</td><td><span class=${cx("diff-n", r.diff > 0 && "pos", r.diff < 0 && "neg")}>${signed(r.diff)}</span></td>
             ${["service", "reception", "passe", "attaque"].map((k) => html`<td key=${k}>${r.rates[k].total ? html`<${RateChip} r=${r.rates[k]} compact /><small>${r.rates[k].ok}/${r.rates[k].total}</small>` : html`<span class="muted">–</span>`}</td>`)}
           </tr>`)}</tbody>
         </table></div>
-        <p class="muted small">Taux pondérés par le nombre de gestes sur toute la saison. Touche un nom pour suivre ${C.g("un joueur", "une joueuse")}.</p>`}
+        <p class="muted small">Taux pondérés par le nombre de gestes sur toute la saison. Un set compte comme joué s’il y a au moins une action dans la fiche ; « Pts/set » divise les points par ces sets joués. Touche un nom pour voir sa fiche perso.</p>`}
       </section>
 
       ${who !== "team" && html`<section class="card">

@@ -168,7 +168,7 @@
     </div>`;
   }
   /* Pluriel d’un libellé de résultat : « 3 erreurs », « 2 cadeaux ». */
-  const plur = (w, n) => (n > 1 ? (/eau$/.test(w) ? w + "x" : /s$/.test(w) ? w : w + "s") : w);
+  const plur = (w, n) => (n > 1 && !/\s/.test(w) ? (/eau$/.test(w) ? w + "x" : /s$/.test(w) ? w : w + "s") : w); // « en l’air » reste invariable
   function distText(skill, r) {
     const s = C.SKILL[skill];
     return Object.keys(s.outcomes).filter((o) => r.byO[o] > 0).map((o) => r.byO[o] + " " + plur(s.outcomes[o].label.toLowerCase(), r.byO[o])).join(" · ");
