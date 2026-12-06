@@ -183,7 +183,7 @@
     {
       "key": "reception",
       "label": "Réception",
-      "long": "Réception en 1re touche",
+      "long": "Réception",
       "scope": "Toutes tes réceptions en première touche, selon ce que l’adversaire envoie : son service, son attaque ou sa relance (balle facile).",
       "rate_text": "Bonnes réceptions ÷ total des réceptions",
       "rate_name": "bonnes réceptions",
@@ -312,17 +312,17 @@
       "situations": [
         {
           "key": "service",
-          "label": "Service",
+          "label": "Sur service",
           "sub": "service adverse"
         },
         {
           "key": "attaque",
-          "label": "Attaque",
+          "label": "Sur attaque",
           "sub": "attaque adverse"
         },
         {
           "key": "relance",
-          "label": "Relance",
+          "label": "Sur relance",
           "sub": "balle facile"
         }
       ]

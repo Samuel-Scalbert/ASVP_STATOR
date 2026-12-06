@@ -72,7 +72,7 @@
   /* Libellé complet d’une stat : « Passe réussie P4 », « Réception bonne sur service ». */
   function fieldLabel(s, f) {
     const sit = f.sit && s.situations.find((x) => x.n === f.sit);
-    return s.label + " " + f.label.toLowerCase() + (f.p ? " P" + f.p : sit ? " sur " + sit.label.toLowerCase() : f.legacy && s.situations.length ? " (sans situation)" : "");
+    return s.label + " " + f.label.toLowerCase() + (f.p ? " P" + f.p : sit ? " " + sit.label.toLowerCase() : f.legacy && s.situations.length ? " (sans situation)" : "");
   }
   /* Valeur d’une ligne de l’Excel : la stat elle-même et celles qui s’y additionnent (réceptions par situation). */
   function rowVal(set, s, f) {

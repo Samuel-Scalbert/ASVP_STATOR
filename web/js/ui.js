@@ -177,7 +177,7 @@
   function colsText(skill, sets) {
     const s = C.SKILL[skill];
     return s.situations.map((x) => ({ x, r: C.sumCol(sets, skill, x.n) })).filter((d) => d.r.total)
-      .map((d) => "sur " + d.x.label.toLowerCase() + " " + pct(d.r.rate) + " (" + d.r.ok + "/" + d.r.total + ")").join(" · ");
+      .map((d) => d.x.label.toLowerCase() + " " + pct(d.r.rate) + " (" + d.r.ok + "/" + d.r.total + ")").join(" · ");
   }
   function LevelLegend() {
     return html`<ul class="legend" aria-label="Couleurs des résultats">
