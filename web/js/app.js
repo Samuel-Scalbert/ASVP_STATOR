@@ -347,6 +347,7 @@
       <main class="main">
         ${store.notice && (view !== "entry" || store.notice.kind === "stale") && html`<div class="page notice-wrap"><p class=${cx("notice", store.notice.kind)}>${store.notice.text}</p></div>`}
         ${view !== "entry" && view !== "news" && !loading ? html`<${N.NewsBanner} onOpen=${() => go({ view: "news" })} />` : null}
+        ${view !== "entry" && !loading ? html`<${M.SheetReminders} me=${meValid} go=${go} />` : null}
         <${Boundary} key=${view + (route.matchId || "")} onReset=${() => go({ view: "home" })}>${body}<//>
       </main>
       ${view !== "entry" && html`<nav class="tabbar" aria-label="Sections">

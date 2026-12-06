@@ -48,7 +48,7 @@ avec `python -m stator.coach`.
 `bash deploy/mise-a-jour.sh`. Le fichier `VERSION` sert a verifier la version
 en ligne : le mettre a jour avec les changements, et ajouter en meme temps une
 entree en tete de `web/js/news.js` (page Nouveautes, lue par les joueurs : texte
-simple, sans jargon). Tout est detaille dans
+simple, sans jargon ; `date` et `time` = jour et heure du commit de la version). Tout est detaille dans
 `DEPLOIEMENT.md` (175 lignes) : installation, sauvegardes, Actions.
 
 ## Fin de session

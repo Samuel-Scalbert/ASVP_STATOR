@@ -926,5 +926,52 @@
     </div>`;
   }
 
-  root.StatorMatch = { Home, MatchView, MatchForm, NewMatch, ExcelMerge, SkillHelp, WhoGrid, PlayerDetail, DeleteMatch, venueLabel, ResultChip };
+  /* ---------- Rappels : une fiche à faire par match joué de la saison ----------
+     Pour le joueur connecté : chaque match de la saison où il est dans les joueurs du match et n’a rien saisi.
+     « Plus tard » le masque jusqu’au lendemain ; « Je ne suis pas entré en jeu » le retire des joueurs du match
+     (s’il remplit quand même sa fiche, la saisie l’y remet). */
+  const LATER_KEY = "asvp-stator-remind-later";
+  function missingSheets(me) {
+    if (!me || store.readOnly || !store.ready) return [];
+    const season = C.seasonOf(C.todayIso()), later = lsGet(LATER_KEY, {}), today = C.todayIso();
+    return q.played().filter((m) => m.date && C.seasonOf(m.date) === season && !m.noData && !m.closed
+      && q.plays(m.id, me) && !C.isFilled(q.doc(m.id, me)) && later[m.id] !== today)
+      .sort((a, b) => (b.date || "").localeCompare(a.date || ""));
+  }
+  /* Retire un joueur des joueurs du match (il est venu mais n’est pas entré en jeu). Renvoie false si impossible. */
+  function leaveMatch(m, me) {
+    const order = q.roster().map((p) => p.id);
+    const ids = q.playersOf(m.id).map((p) => p.id).filter((id) => id !== me).sort((a, b) => order.indexOf(a) - order.indexOf(b));
+    if (!ids.length) return false; // liste vide = tout l’effectif : on ne peut pas retirer le dernier
+    api.saveMatch(Object.assign({}, store.matches[m.id] || m, { squad: ids, updatedAt: new Date().toISOString() }));
+    return true;
+  }
+  function SheetReminders({ me, go }) {
+    const [, force] = useState(0);
+    const [confirm, setConfirm] = useState("");
+    const list = missingSheets(me);
+    if (!list.length) return null;
+    const shown = list.slice(0, 3);
+    const later = (m) => { const l = lsGet(LATER_KEY, {}); l[m.id] = C.todayIso(); lsSet(LATER_KEY, l); force((x) => x + 1); };
+    const leave = (m) => {
+      setConfirm("");
+      if (!leaveMatch(m, me)) { U.toast("Impossible : tu es " + C.g("le seul joueur", "la seule joueuse") + " du match."); return; }
+      U.toast(C.g("Retiré", "Retirée") + " des " + C.g("joueurs", "joueuses") + " du match contre " + m.opponent + ". Si tu remplis quand même ta fiche, tu y reviens.");
+    };
+    return html`<div class="page notice-wrap reminders">${shown.map((m) => html`<div key=${m.id} class="notice remind" role="status">
+      <${Icon} name="edit" size=${18} />
+      <span><b>Ta fiche contre ${m.opponent} n’est pas faite</b> · ${fmtDate(m.date, { weekday: "short", day: "numeric", month: "short" })}</span>
+      <div class="remind-btns">
+        <button type="button" class="btn primary sm" onClick=${() => go({ view: "entry", matchId: m.id, playerId: me })}><${Icon} name="edit" size=${15} />Remplir ma fiche</button>
+        ${confirm === m.id
+          ? html`<button type="button" class="btn danger sm" onClick=${() => leave(m)}>Confirmer : me retirer du match</button>
+              <button type="button" class="btn ghost sm" onClick=${() => setConfirm("")}>Annuler</button>`
+          : html`<button type="button" class="btn ghost sm" title=${C.g("Venu", "Venue") + " au match mais pas sur le terrain : tu n’as pas de fiche à remplir"} onClick=${() => setConfirm(m.id)}>${C.g("Je ne suis pas entré en jeu", "Je ne suis pas entrée en jeu")}</button>`}
+      </div>
+      <button type="button" class="icon-btn remind-later" aria-label=${"Plus tard : masquer jusqu’à demain le rappel du match contre " + m.opponent} title="Plus tard (jusqu’à demain)" onClick=${() => later(m)}><${Icon} name="x" size=${18} /></button>
+    </div>`)}
+    ${list.length > shown.length ? html`<p class="remind-more muted small">Et ${U.plural(list.length - shown.length, "autre fiche", "autres fiches")} à faire sur la saison.</p>` : null}</div>`;
+  }
+
+  root.StatorMatch = { SheetReminders, missingSheets, Home, MatchView, MatchForm, NewMatch, ExcelMerge, SkillHelp, WhoGrid, PlayerDetail, DeleteMatch, venueLabel, ResultChip };
 })(window);

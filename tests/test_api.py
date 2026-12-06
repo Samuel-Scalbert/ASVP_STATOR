@@ -217,6 +217,20 @@ def test_club_logos_are_small_webp_files(client):
         assert res.status_code == 200 and res.mimetype == "image/webp", logo.name
 
 
+def test_news_screenshots_are_small_webp_files(client):
+    """Captures des Nouveautés : WebP légers, toutes présentes (peu de stockage sur PythonAnywhere)."""
+    import re
+    from pathlib import Path
+    web = Path(__file__).resolve().parent.parent / "web"
+    shots = sorted((web / "img" / "news").glob("*"))
+    used = set(re.findall(r'shot: "(img/news/[^"]+)"', (web / "js" / "news.js").read_text(encoding="utf-8")))
+    assert used == {"img/news/" + p.name for p in shots}      # chaque capture sert, chaque capture citée existe
+    for shot in shots:
+        assert shot.suffix == ".webp" and shot.stat().st_size <= 60 * 1024, shot.name
+        assert client.get("/img/news/" + shot.name).mimetype == "image/webp", shot.name
+    assert sum(p.stat().st_size for p in shots) <= 600 * 1024  # au-delà : retirer les plus anciennes
+
+
 def test_passes_to_back_row_positions(team):
     """Les passes se notent aussi vers les postes 6 et 1 (attaque de l'arrière)."""
     ref = team.get("/referentiel.json").get_json()
