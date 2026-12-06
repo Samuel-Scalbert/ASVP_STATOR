@@ -1,5 +1,5 @@
 {
-  "_doc": "Référentiel ASVP Stator. Lu par le serveur Flask (table stat_fields) et par l’interface. Pour ajouter une stat : ajouter un résultat dans outcomes et une ligne dans fields (excel_row peut rester null). Les clés existantes ne doivent pas être renommées : elles identifient les données déjà saisies.",
+  "_doc": "Référentiel ASVP Stator. Lu par le serveur Flask (table stat_fields) et par l’interface. Pour ajouter une stat : ajouter un résultat dans outcomes et une ligne dans fields (excel_row peut rester null). Les clés existantes ne doivent pas être renommées : elles identifient les données déjà saisies. Un geste peut se compter par situation (situations, et situation sur chaque stat) : excel_into donne la stat sans situation dont la ligne Excel additionne les siennes ; legacy marque une stat gardée pour les données déjà saisies mais plus proposée à la saisie.",
   "version": 1,
   "levels": {
     "1": "Point ou geste parfait",
@@ -184,54 +184,146 @@
       "key": "reception",
       "label": "Réception",
       "long": "Réception en 1re touche",
-      "scope": "Toutes tes réceptions en première touche : service adverse ou attaque adverse.",
-      "rate_text": "Réceptions réussies ÷ total des réceptions",
-      "rate_name": "réceptions réussies",
+      "scope": "Toutes tes réceptions en première touche, selon ce que l’adversaire envoie : son service, son attaque ou sa relance (balle facile).",
+      "rate_text": "Bonnes réceptions ÷ total des réceptions",
+      "rate_name": "bonnes réceptions",
       "success": [
         "reussie"
       ],
       "excel_rate_row": 15,
       "outcomes": {
         "reussie": {
-          "label": "Réussie",
-          "hint": "Au centre, passe sereine",
+          "label": "Bonne",
+          "hint": "Sur la zone de passe",
           "level": 1,
           "points": 0,
-          "definition": "Réception remise correctement au centre du terrain : le passeur joue sereinement."
+          "definition": "Réception qui arrive sur la zone de passe : la passe se fait sereinement, toutes les attaques restent possibles."
         },
         "correcte": {
-          "label": "Correcte",
-          "hint": "Rattrapée, passe gênée",
+          "label": "En l’air",
+          "hint": "Jouable, passe gênée",
           "level": 2,
           "points": 0,
-          "definition": "Réception rattrapée, mais qui ne permet pas une passe sereine derrière."
+          "definition": "Réception qui reste en l’air et jouable, mais loin de la zone de passe : la passe est gênée."
         },
         "erreur": {
-          "label": "Erreur",
-          "hint": "Ballon perdu",
+          "label": "Ratée",
+          "hint": "Zippette ou ballon perdu",
           "level": 4,
           "points": -1,
-          "definition": "Réception ratée : pas touchée, ballon qui sort, ou ballon qu’on ne peut plus renvoyer en 3 touches."
+          "definition": "Réception ratée : pas touchée, zippette (le ballon file dans les bras ou sur le côté), ballon qui sort, ou ballon qu’on ne peut plus jouer en 3 touches."
         }
       },
       "fields": [
         {
+          "key": "reussie_service",
+          "outcome": "reussie",
+          "court_position": null,
+          "situation": "service",
+          "excel_row": null,
+          "excel_into": "reussie"
+        },
+        {
+          "key": "reussie_attaque",
+          "outcome": "reussie",
+          "court_position": null,
+          "situation": "attaque",
+          "excel_row": null,
+          "excel_into": "reussie"
+        },
+        {
+          "key": "reussie_relance",
+          "outcome": "reussie",
+          "court_position": null,
+          "situation": "relance",
+          "excel_row": null,
+          "excel_into": "reussie"
+        },
+        {
+          "key": "correcte_service",
+          "outcome": "correcte",
+          "court_position": null,
+          "situation": "service",
+          "excel_row": null,
+          "excel_into": "correcte"
+        },
+        {
+          "key": "correcte_attaque",
+          "outcome": "correcte",
+          "court_position": null,
+          "situation": "attaque",
+          "excel_row": null,
+          "excel_into": "correcte"
+        },
+        {
+          "key": "correcte_relance",
+          "outcome": "correcte",
+          "court_position": null,
+          "situation": "relance",
+          "excel_row": null,
+          "excel_into": "correcte"
+        },
+        {
+          "key": "erreur_service",
+          "outcome": "erreur",
+          "court_position": null,
+          "situation": "service",
+          "excel_row": null,
+          "excel_into": "erreur"
+        },
+        {
+          "key": "erreur_attaque",
+          "outcome": "erreur",
+          "court_position": null,
+          "situation": "attaque",
+          "excel_row": null,
+          "excel_into": "erreur"
+        },
+        {
+          "key": "erreur_relance",
+          "outcome": "erreur",
+          "court_position": null,
+          "situation": "relance",
+          "excel_row": null,
+          "excel_into": "erreur"
+        },
+        {
           "key": "reussie",
           "outcome": "reussie",
           "court_position": null,
-          "excel_row": 12
+          "excel_row": 12,
+          "legacy": true
         },
         {
           "key": "correcte",
           "outcome": "correcte",
           "court_position": null,
-          "excel_row": 13
+          "excel_row": 13,
+          "legacy": true
         },
         {
           "key": "erreur",
           "outcome": "erreur",
           "court_position": null,
-          "excel_row": 14
+          "excel_row": 14,
+          "legacy": true
+        }
+      ],
+      "situations": [
+        {
+          "key": "service",
+          "label": "Service",
+          "sub": "service adverse"
+        },
+        {
+          "key": "attaque",
+          "label": "Attaque",
+          "sub": "attaque adverse"
+        },
+        {
+          "key": "relance",
+          "label": "Relance",
+          "sub": "balle facile"
         }
       ]
     },

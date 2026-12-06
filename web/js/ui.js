@@ -88,6 +88,7 @@
     lock: "M7.5 11V8a4.5 4.5 0 0 1 9 0v3M6 11h12a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-8a1 1 0 0 1 1-1zM12 15v2.5",
     flag: "M5 21V4M5 4h11l-2 4 2 4H5",
     board: "M4 3h16v18H4zM4 12h16M9 7h.01M15 7h.01M12 16.5h.01",
+    bell: "M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15zM10 21a2.2 2.2 0 0 0 4 0",
     moon: "M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z",
     sun: "M12 3v1.5M12 19.5V21M3 12h1.5M19.5 12H21M5.6 5.6l1.1 1.1M17.3 17.3l1.1 1.1M5.6 18.4l1.1-1.1M17.3 6.7l1.1-1.1M12 16.5a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9z",
   };
@@ -172,6 +173,12 @@
     const s = C.SKILL[skill];
     return Object.keys(s.outcomes).filter((o) => r.byO[o] > 0).map((o) => r.byO[o] + " " + plur(s.outcomes[o].label.toLowerCase(), r.byO[o])).join(" · ");
   }
+  /* Taux d’un geste par situation : « sur service 70 % (7/10) · sur attaque 40 % (2/5) ». */
+  function colsText(skill, sets) {
+    const s = C.SKILL[skill];
+    return s.situations.map((x) => ({ x, r: C.sumCol(sets, skill, x.n) })).filter((d) => d.r.total)
+      .map((d) => "sur " + d.x.label.toLowerCase() + " " + pct(d.r.rate) + " (" + d.r.ok + "/" + d.r.total + ")").join(" · ");
+  }
   function LevelLegend() {
     return html`<ul class="legend" aria-label="Couleurs des résultats">
       ${[1, 2, 3, 4].map((l) => html`<li key=${l}><span class=${"sw l" + l}></span>${C.LEVELS[l]}</li>`)}
@@ -210,6 +217,7 @@
             <div class="dist-head"><span class="dist-name">${s.label}</span><${RateChip} r=${r} /></div>
             <${DistBar} skill=${s.key} r=${r} />
             <div class="dist-txt">${r.total ? distText(s.key, r) : "Aucune action saisie"}</div>
+            ${s.situations.length && colsText(s.key, sets) ? html`<div class="dist-txt dist-sit">${s.outcomes[s.success[0]].label} ${colsText(s.key, sets)}</div>` : null}
           </div>`;
         })}
       </div>
@@ -430,5 +438,5 @@
     </span>`;
   }
 
-  root.StatorUI = { ShaderBg, TeamLogo, ExcelConflict, resolveExcel, pct, signed, plural, agree, fmtDate, shortDate, fmtTime, youtubeEmbed, youtubeList, videoForSet, cx, Icon, Sheet, Toasts, toast, Tile, RateChip, DistBar, distText, LevelLegend, Meter, Recap, RateChart, Court, DiffBar };
+  root.StatorUI = { ShaderBg, TeamLogo, ExcelConflict, resolveExcel, pct, signed, plural, agree, fmtDate, shortDate, fmtTime, youtubeEmbed, youtubeList, videoForSet, cx, Icon, Sheet, Toasts, toast, Tile, RateChip, DistBar, distText, colsText, LevelLegend, Meter, Recap, RateChart, Court, DiffBar };
 })(window);

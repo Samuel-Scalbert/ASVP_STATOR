@@ -585,6 +585,7 @@
           <div class="def-h"><b>${oc.label}</b>${oc.pt ? html`<span class=${cx("tile-pt inline", oc.pt > 0 ? "plus" : "minus")}>${oc.pt > 0 ? "+1 point marqué" : "−1 faute"}</span>` : null}</div>
           <p>${oc.def}</p></li>`; })}
       </ul>
+      ${s.situations.length ? html`<p class="help-sit"><b>Situations :</b> on note aussi ce que l’adversaire envoie. ${s.situations.map((x, i) => html`<span key=${x.n}>${i ? " · " : ""}<b>${x.label}</b> : ${x.sub}</span>`)}. Le taux par situation s’affiche dans le bilan.</p>` : null}
       ${s.hasPostes && html`<div class="help-court"><p><b>Postes :</b> on note à quel poste la passe est destinée (4, 3, 2, 6 ou 1) ou d’où part l’attaque (4, 3 ou 2).</p><${U.Court} /></div>`}
       <p class="help-rate"><b>Taux de transformation :</b> ${s.rateText}.</p>
     </div>`;
@@ -703,7 +704,7 @@
           <div class="kpi"><span class="kpi-l">Différence</span><span class=${cx("kpi-v", sl.diff > 0 && "pos", sl.diff < 0 && "neg")}>${signed(sl.diff)}</span><span class="kpi-s">Sur ${plural(filled.length, "fiche", "fiches")}</span></div>
         </div>
         <div class="meters">
-          ${C.SKILLS.map((s) => { const r = C.sumSkill(flat, s.key); return html`<${Meter} key=${s.key} r=${r} label=${s.label} sub=${r.total ? r.ok + " " + U.agree(s.rateName, r.ok) + " sur " + r.total : "Aucune action saisie"} />`; })}
+          ${C.SKILLS.map((s) => { const r = C.sumSkill(flat, s.key), sit = s.situations.length ? U.colsText(s.key, flat) : ""; return html`<${Meter} key=${s.key} r=${r} label=${s.label} sub=${r.total ? r.ok + " " + U.agree(s.rateName, r.ok) + " sur " + r.total + (sit ? " · " + sit : "") : "Aucune action saisie"} />`; })}
         </div>
         <p class="muted small">Taux calculés sur l’ensemble des gestes du match (et non en moyenne des sets).</p>
       </section>

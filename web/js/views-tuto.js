@@ -193,8 +193,8 @@
                 <td class="left">${r.total ? r.ok + " " + U.agree(s.rateName, r.ok) + " ÷ " + r.total + " = " + pct(r.rate) : "—"}</td></tr>`; })}</tbody>
             </table></div>
             <${Formula} label="Sur un match ou une saison" expr="Total des gestes réussis ÷ total des gestes, tous sets confondus"
-              example="Réception : set 1 → 1 réussie sur 1 (100 %), set 2 → 6 sur 12 (50 %). Sur le match : 7 ÷ 13 = 54 %. La moyenne des deux sets donnerait 75 %, comme si une seule réception pesait autant que douze." />
-            <p class="muted small">Pour les passes (postes 4, 3, 2, 6 et 1) et les attaques (postes 4, 3 et 2), chaque poste est compté séparément mais tous sont additionnés dans le taux. Les passes en 6 et 1 n’ont pas de ligne dans l’Excel du coach : elles restent dans l’app.</p>
+              example="Réception : set 1 → 1 bonne sur 1 (100 %), set 2 → 6 sur 12 (50 %). Sur le match : 7 ÷ 13 = 54 %. La moyenne des deux sets donnerait 75 %, comme si une seule réception pesait autant que douze." />
+            <p class="muted small">Pour les passes (postes 4, 3, 2, 6 et 1) et les attaques (postes 4, 3 et 2), chaque poste est compté séparément mais tous sont additionnés dans le taux. Les passes en 6 et 1 n’ont pas de ligne dans l’Excel du coach : elles restent dans l’app. Les réceptions se comptent de même selon ce que l’adversaire envoie (service, attaque ou relance) : le taux global les additionne, le bilan donne aussi le taux de chaque situation, et l’Excel les additionne dans ses lignes de réception.</p>
 
             <h3 class="h-calc">Score et stats</h3>
             <${Formula} label="Points venus des fautes adverses (ou non saisis)" expr=${"Score " + (C.TEAM.key === "asvp" ? "de l’ASVP" : "de l’équipe") + " dans le set − points marqués saisis"}

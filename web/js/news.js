@@ -1,0 +1,99 @@
+/* ASVP Stator — Nouveautés : ce que chaque version apporte, et une pastille tant qu’on ne les a pas lues.
+   Pour une nouvelle version : ajouter une entrée en tête de NEWS (même numéro que le fichier VERSION). */
+(function (root) {
+  "use strict";
+  const { html, useEffect, useState } = root.htmPreact;
+  const C = root.StatorCore;
+  const { lsGet, lsSet } = root.StatorStore;
+  const U = root.StatorUI;
+  const { Icon, cx } = U;
+  const SIX = C.TEAM.format !== 4;
+  const J = C.g("joueur", "joueuse");
+
+  /* Du plus récent au plus ancien. six : seulement pour le 6x6 (onglet Schémas). Textes pour toute l’équipe,
+     sans jargon technique. */
+  const NEWS = [
+    { v: "1.25.0", date: "2026-12-06", title: "Réceptions par situation, binômes plus souples", items: [
+      "Réception : chaque réception se compte selon ce que l’adversaire envoie, son service, son attaque ou sa relance (balle facile). Trois résultats : Bonne (sur la zone de passe), En l’air (jouable, passe gênée), Ratée (zippette ou ballon perdu).",
+      "Le bilan de chaque fiche et la page du match donnent le taux de bonnes réceptions sur service, sur attaque et sur relance.",
+      "Les réceptions déjà saisies restent comptées, « sans situation ». L’Excel du coach garde ses lignes de réception : les trois situations y sont additionnées.",
+      "Compo du coach : " + C.g("un même remplaçant", "une même remplaçante") + " peut être le binôme de plusieurs titulaires, et un binôme se change directement dans sa liste, sans le retirer d’abord.",
+      "Cette page Nouveautés : une pastille la signale quand une version apporte du neuf.",
+    ] },
+    { v: "1.24.0", date: "2026-12-01", six: true, title: "Schémas rangés par situation", items: [
+      "Les schémas sont rangés en sections : notre réception, bloc et défense sur leur attaque, autres placements. Chaque section se présente en plein écran.",
+      "Le coach peut exporter et importer ses schémas.",
+    ] },
+    { v: "1.23.0", date: "2026-12-01", six: true, title: "Schémas en mode simple ou avancé", items: [
+      "Mode avancé : déplacements depuis la position d’attente (avec « Rejouer »), ombre du bloc, zones prioritaires sur les balles entre deux.",
+      "Attaques adverses : la trajectoire du ballon et " + J + " qui doit le prendre.",
+      "Modèles en 5-1 prêts à l’emploi : défense de base après permutation, réception à trois, passeur caché.",
+    ] },
+    { v: "1.22.0", date: "2026-12-01", six: true, title: "Onglet Schémas", items: [
+      "Le coach dessine ses placements types (bloc, réception, service, couverture) : positions, zones de responsabilité et consignes, rotation par rotation de P1 à P6.",
+      "Toute l’équipe les consulte et peut les faire défiler en plein écran.",
+    ] },
+    { v: "1.21.0", date: "2026-11-30", title: "Onglet Consignes", items: [
+      "Le coach écrit une consigne pour chaque " + J + " pour la saison ; chacun ne voit que la sienne.",
+    ] },
+    { v: "1.20.0", date: "2026-11-30", title: "Prochain match en tête, fiche clôturable", items: [
+      "Accueil : le prochain match en tête, avec l’état des consignes et de la compo.",
+      "« Clôturer ma fiche » la verrouille une fois finie ; « Rouvrir la fiche » la débloque.",
+      "Compo : cases nommées " + (SIX ? "Poste 4, 3, 2, 5, 6, 1" : "Poste 4, 3, 2, 1") + " comme dans la saisie.",
+    ] },
+  ].filter((n) => SIX || !n.six);
+  const LATEST = NEWS.length ? NEWS[0].v : "";
+
+  /* Comparaison de numéros de version « 1.25.0 ». */
+  const cmp = (a, b) => {
+    const x = String(a || "0").split(".").map(Number), y = String(b || "0").split(".").map(Number);
+    for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) - (y[i] || 0); }
+    return 0;
+  };
+  /* Dernière version lue sur cet appareil. Jamais rien lu : seule la dernière version compte comme nouvelle. */
+  const SEEN_KEY = "asvp-stator-news-seen";
+  const subs = new Set();
+  const seen = () => lsGet(SEEN_KEY, null);
+  const isNew = (v) => { const s = seen(); return s ? cmp(v, s) > 0 : v === LATEST; };
+  const unseen = () => !!LATEST && isNew(LATEST);
+  function markSeen() {
+    if (!unseen()) return;
+    lsSet(SEEN_KEY, LATEST);
+    subs.forEach((f) => f());
+  }
+
+  const fmt = (d) => U.fmtDate(d, { day: "numeric", month: "long", year: "numeric" });
+
+  /* La page : une carte par version, les versions pas encore lues marquées « Nouveau ». */
+  function NewsPage() {
+    // Les marques « Nouveau » restent affichées pendant la visite ; la pastille, elle, disparaît.
+    const [fresh] = useState(() => NEWS.filter((n) => isNew(n.v)).map((n) => n.v));
+    useEffect(() => { markSeen(); }, []);
+    return html`<div class="page news-page">
+      <div class="page-head"><div><h1 class="h-page">Nouveautés</h1>
+        <p class="muted">Ce que chaque version de l’app apporte, de la plus récente à la plus ancienne.</p></div></div>
+      ${NEWS.map((n) => html`<section key=${n.v} class=${cx("card news-card", fresh.indexOf(n.v) >= 0 && "fresh")}>
+        <div class="news-head">
+          <h2 class="h-sec">${n.title}</h2>
+          ${fresh.indexOf(n.v) >= 0 ? html`<span class="news-new">Nouveau</span>` : null}
+        </div>
+        <p class="news-meta">Version ${n.v} · ${fmt(n.date)}</p>
+        <ul class="news-items">${n.items.map((t, i) => html`<li key=${i}>${t}</li>`)}</ul>
+      </section>`)}
+    </div>`;
+  }
+
+  /* Bandeau en haut des pages tant que la dernière version n’a pas été lue. */
+  function NewsBanner({ onOpen }) {
+    if (!unseen()) return null;
+    const n = NEWS[0];
+    return html`<div class="page notice-wrap"><div class="notice news-notice" role="status">
+      <${Icon} name="bell" size=${18} />
+      <span><b>Nouveau dans la version ${n.v}</b> : ${n.title.charAt(0).toLowerCase() + n.title.slice(1)}.</span>
+      <button type="button" class="btn primary sm" onClick=${onOpen}>Lire les nouveautés</button>
+      <button type="button" class="icon-btn news-close" aria-label="Masquer, je lirai plus tard" title="Masquer" onClick=${markSeen}><${Icon} name="x" size=${18} /></button>
+    </div></div>`;
+  }
+
+  root.StatorNews = { NEWS, LATEST, NewsPage, NewsBanner, unseen, markSeen, subs };
+})(window);

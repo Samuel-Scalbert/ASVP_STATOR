@@ -27,13 +27,21 @@
       });
       const sk = { key: s.key, label: s.label, long: s.long || s.label, scope: s.scope, rateText: s.rate_text, rateName: s.rate_name,
         success: s.success, rateRow: s.excel_rate_row || null, outcomes };
-      sk.fields = s.fields.map((f) => Object.assign({}, outcomes[f.outcome], { k: f.key, o: f.outcome, p: f.court_position || 0, row: f.excel_row || null, skill: s.key }));
+      sk.situations = (s.situations || []).map((x) => ({ n: x.key, label: x.label, sub: x.sub }));
+      /* c : colonne de la grille de saisie (poste du terrain ou situation) ; legacy : stat gardée pour les données
+         déjà saisies, plus proposée ; into : stat sans situation dont la ligne Excel additionne celle-ci. */
+      sk.fields = s.fields.map((f) => Object.assign({}, outcomes[f.outcome], { k: f.key, o: f.outcome, p: f.court_position || 0, sit: f.situation || "",
+        c: f.court_position || f.situation || 0, legacy: !!f.legacy, into: f.excel_into || "", row: f.excel_row || null, skill: s.key }));
       sk.hasPostes = sk.fields.some((f) => f.p);
+      sk.hasCols = sk.fields.some((f) => f.c);
       return sk;
     });
-    /* Postes de chaque geste (colonnes de la grille de saisie) : ceux du terrain que ses stats utilisent.
-       Les passes vont en 4, 3, 2, 6 et 1 ; les attaques partent de 4, 3 et 2. */
-    SKILLS.forEach((sk) => { sk.postes = POSTES.filter((p) => sk.fields.some((f) => f.p === p.n)); });
+    /* Postes de chaque geste : ceux du terrain que ses stats utilisent. Les passes vont en 4, 3, 2, 6 et 1 ; les
+       attaques partent de 4, 3 et 2. Colonnes de la grille de saisie : les postes, ou les situations (réception). */
+    SKILLS.forEach((sk) => {
+      sk.postes = POSTES.filter((p) => sk.fields.some((f) => f.p === p.n));
+      sk.cols = sk.situations.length ? sk.situations : sk.postes;
+    });
     SKILL = {};
     SKILLS.forEach((s) => { SKILL[s.key] = s; });
   }
@@ -60,6 +68,32 @@
   function setVal(set, sk, k) {
     const v = set && set[sk] && set[sk][k];
     return typeof v === "number" && v > 0 ? v : 0;
+  }
+  /* Libellé complet d’une stat : « Passe réussie P4 », « Réception bonne sur service ». */
+  function fieldLabel(s, f) {
+    const sit = f.sit && s.situations.find((x) => x.n === f.sit);
+    return s.label + " " + f.label.toLowerCase() + (f.p ? " P" + f.p : sit ? " sur " + sit.label.toLowerCase() : f.legacy && s.situations.length ? " (sans situation)" : "");
+  }
+  /* Valeur d’une ligne de l’Excel : la stat elle-même et celles qui s’y additionnent (réceptions par situation). */
+  function rowVal(set, s, f) {
+    let v = setVal(set, s.key, f.k);
+    s.fields.forEach((x) => { if (x.into === f.k) v += setVal(set, s.key, x.k); });
+    return v;
+  }
+  /* Taux d’un geste dans une colonne (une situation de réception, un poste) : les stats sans colonne n’y sont pas. */
+  function sumCol(sets, sk, col) {
+    const s = SKILL[sk];
+    let total = 0, ok = 0;
+    sets.forEach((set) => {
+      if (!set) return;
+      s.fields.forEach((f) => {
+        if (f.c !== col) return;
+        const v = setVal(set, sk, f.k);
+        total += v;
+        if (s.success.indexOf(f.o) >= 0) ok += v;
+      });
+    });
+    return { total, ok, rate: total ? ok / total : null };
   }
   function setsArray(doc) {
     const out = [];
@@ -114,27 +148,29 @@
   }
   const sameSets = (a, b) => canonSets(a) === canonSets(b);
   /* Les stats sans ligne dans l’Excel du coach (passes en poste 6 et 1) n’y figurent pas : une fiche Excel
-     se compare donc à la saisie de l’app sur les seules stats de l’Excel, et ne les efface pas. */
+     se compare donc à la saisie de l’app sur les seules stats de l’Excel, et ne les efface pas. Les réceptions
+     par situation y sont additionnées dans les lignes des réceptions. */
   function excelPart(sets) {
     const out = {};
     for (let n = 1; n <= MAX_SETS; n++) {
       const set = sets && sets[n];
       SKILLS.forEach((s) => s.fields.forEach((f) => {
-        const v = setVal(set, s.key, f.k);
-        if (v && f.row) ((out[n] = out[n] || {})[s.key] = out[n][s.key] || {})[f.k] = v;
+        const v = f.row ? rowVal(set, s, f) : 0;
+        if (v) ((out[n] = out[n] || {})[s.key] = out[n][s.key] || {})[f.k] = v;
       }));
     }
     return out;
   }
   const sameExcelSets = (app, excel) => canonSets(excelPart(app)) === canonSets(excelPart(excel));
-  /* Comptages de l’Excel, complétés des stats que seule l’app connaît. */
+  /* Comptages de l’Excel, complétés des stats que seule l’app connaît (pas des réceptions par situation : l’Excel
+     en donne le total, qui les remplace). */
   function withAppOnly(excel, app) {
     const out = clone(excel) || {};
     for (let n = 1; n <= MAX_SETS; n++) {
       const set = app && app[n];
       SKILLS.forEach((s) => s.fields.forEach((f) => {
         const v = setVal(set, s.key, f.k);
-        if (v && !f.row) ((out[n] = out[n] || {})[s.key] = out[n][s.key] || {})[f.k] = v;
+        if (v && !f.row && !f.into) ((out[n] = out[n] || {})[s.key] = out[n][s.key] || {})[f.k] = v;
       }));
     }
     return out;
@@ -145,7 +181,7 @@
     for (let n = 1; n <= MAX_SETS; n++) {
       SKILLS.forEach((s) => s.fields.forEach((f) => {
         if (!f.row) return;
-        const a = setVal(app && app[n], s.key, f.k), e = setVal(excel && excel[n], s.key, f.k);
+        const a = rowVal(app && app[n], s, f), e = rowVal(excel && excel[n], s, f);
         if (a !== e) out.push({ set: n, label: s.label + " " + f.label.toLowerCase() + (f.p ? " P" + f.p : ""), app: a, excel: e });
       }));
     }
@@ -357,7 +393,7 @@
     sets.forEach((set, i) => {
       const col = SET_COLS[i];
       SKILLS.forEach((s) => {
-        s.fields.forEach((f) => { const v = setVal(set, s.key, f.k); if (v && f.row) c[col + f.row] = v; });
+        s.fields.forEach((f) => { const v = f.row ? rowVal(set, s, f) : 0; if (v) c[col + f.row] = v; });
         if (s.rateRow) c[col + s.rateRow] = withFormula(PCT(sumSkill([set], s.key).rate), s.rateRow, col);
       });
       const sl = scoreLine([set]);
@@ -530,7 +566,7 @@
     const fieldCols = [];
     SKILLS.forEach((s) => s.fields.forEach((f) => fieldCols.push({ s, f })));
     const colName = (i) => { let n = "", x = i + 1; while (x > 0) { const m = (x - 1) % 26; n = String.fromCharCode(65 + m) + n; x = Math.floor((x - 1) / 26); } return n; };
-    ["Date", "Adversaire", "Joueur", "Set"].concat(fieldCols.map(({ s, f }) => s.label + " " + f.label.toLowerCase() + (f.p ? " P" + f.p : "")))
+    ["Date", "Adversaire", "Joueur", "Set"].concat(fieldCols.map(({ s, f }) => fieldLabel(s, f)))
       .forEach((h, i) => { det[colName(i) + 1] = h; });
     let r = 2;
     entries.forEach((e) => !e.match.noData && e.players.forEach((p) => setsArray(p.doc).forEach((set, si) => {
@@ -548,7 +584,7 @@
 
   const api = {
     MAX_SETS, SET_COLS, setReferential, TEAM, g,
-    norm, slug, uid, todayIso, clone, statId, setVal, setsArray, sumSkill, scoreLine, countActions, hasBilan, isFilled,
+    norm, slug, uid, todayIso, clone, statId, setVal, fieldLabel, sumCol, setsArray, sumSkill, scoreLine, countActions, hasBilan, isFilled,
     canonSets, sameSets, sameExcelSets, withAppOnly, diffSets,
     opponentLine, matchSets, matchResult, matchSetCount, matchStart, entryOpensAt, ENTRY_DELAY_H, seasonOf,
     parseWorkbookData, playerSheetSpec, playerExportSpec, matchWorkbookSpec, seasonWorkbookSpec,

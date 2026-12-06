@@ -213,18 +213,19 @@ def save_config(doc: dict, roles: set[str]) -> None:
 
 
 def _pairs(items, ids: set[str]) -> list[list[str]]:
-    """Binômes d'une compo : deux joueurs différents, chacun dans un seul binôme."""
-    if not isinstance(items, list) or len(items) > 10:
-        raise InvalidData("Binômes : 10 au plus.")
-    seen: set[str] = set()
+    """Binômes d'une compo : deux joueurs différents, pas deux fois le même binôme. Un remplaçant peut être le
+    binôme de plusieurs titulaires (un R4 remplaçant pour les deux R4)."""
+    if not isinstance(items, list) or len(items) > 20:
+        raise InvalidData("Binômes : 20 au plus.")
+    seen: set[frozenset] = set()
     for pair in items:
-        if not isinstance(pair, list) or len(pair) != 2 or pair[0] == pair[1] or seen & set(pair):
-            raise InvalidData("Un binôme réunit deux joueurs différents, chacun dans un seul binôme.")
+        if not isinstance(pair, list) or len(pair) != 2 or pair[0] == pair[1] or frozenset(pair) in seen:
+            raise InvalidData("Un binôme réunit deux joueurs différents, et n'est donné qu'une fois.")
         for pid in pair:
             _check_id(pid, "joueur")
             if ids and pid not in ids:
                 raise InvalidData("Binôme : joueur inconnu de l'effectif.")
-        seen |= set(pair)
+        seen.add(frozenset(pair))
     return [list(p) for p in items]
 
 

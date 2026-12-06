@@ -9,6 +9,7 @@
   const S = root.StatorSeason;
   const LG = root.StatorLeague;
   const P = root.StatorPrep;
+  const N = root.StatorNews;
   const { Icon, Sheet, Toasts, cx } = U;
 
   const NAV = [
@@ -26,6 +27,7 @@
   function routeFromHash() {
     const raw = (root.location.hash || "").replace("#", "");
     const h = raw === "guide" ? "tuto" : raw; // ancien nom de l’onglet
+    if (h === "nouveautes") return { view: "news" }; // page hors des onglets, ouverte par la pastille
     const n = NAV.find((x) => x.hash === h);
     return n ? { view: n.view } : null;
   }
@@ -112,8 +114,9 @@
     useEffect(() => {
       const f = () => force((x) => x + 1);
       store.subs.add(f);
+      N.subs.add(f); // nouveautés lues : la pastille disparaît
       f(); // rattrape un chargement terminé avant l’abonnement
-      return () => store.subs.delete(f);
+      return () => { store.subs.delete(f); N.subs.delete(f); };
     }, []);
     const [route, setRoute] = useState(() => boot.route || routeFromHash() || lsGet(ROUTE_KEY, null) || { view: "home" });
     const [sub, setSub] = useState("synthese");
@@ -172,6 +175,7 @@
     else if (view === "tuto" || view === "guide") body = html`<${root.StatorTuto.Tuto} anchor=${route.anchor} />`;
     else if (view === "consignes") body = html`<${P.ConsignesPage} key=${store.coach && store.coach.coach ? "coach" : "joueur"} me=${meValid} openSheet=${openSheet} />`;
     else if (view === "schemas") body = html`<${root.StatorSchemas.SchemasPage} key=${store.coach && store.coach.coach ? "coach" : "joueur"} />`;
+    else if (view === "news") body = html`<${N.NewsPage} />`;
     else if (view === "team") body = html`<${S.Team} go=${go} openSheet=${openSheet} me=${meValid} />`;
     else body = html`<${M.Home} me=${meValid} go=${go} openSheet=${openSheet} />`;
 
@@ -244,6 +248,8 @@
         <div class="side-foot">
           ${coach ? html`<${CoachTeams} onLogout=${() => api.coachLogout()} />`
             : store.coach && store.coach.available ? html`<button type="button" class="coach-in" onClick=${() => setSheet({ type: "coach-login" })}><${Icon} name="lock" size=${15} />Espace coach</button>` : null}
+          <button type="button" class=${cx("news-link", view === "news" && "on", N.unseen() && "dot")} onClick=${() => go({ view: "news" })} aria-current=${view === "news" ? "page" : null}>
+            <${Icon} name="bell" size=${16} /><span>Nouveautés</span>${N.unseen() ? html`<span class="news-dot" aria-label="non lues"></span>` : null}</button>
           <${ThemeToggle} />
           <button class="me-chip" onClick=${() => setSheet({ type: "who" })} aria-label=${C.g("Changer de joueur", "Changer de joueuse")}>
             <span class="me-k">${meValid ? C.g("Connecté en tant que", "Connectée en tant que") : "Pour saisir"}</span><span class="me-v">${meValid ? q.name(meValid) : "Qui es-tu ?"}</span></button>
@@ -257,12 +263,15 @@
           <button class="brand" onClick=${() => go({ view: "home" })} aria-label=${C.TEAM.app + ", accueil"}><${Logo} size=${30} /><span>${q.us()} <b>Stator</b></span></button>
           <${SyncBadge} />
           ${coach && html`<button type="button" class="icon-btn on-band coach-switch" onClick=${() => setSheet({ type: "coach" })} aria-label="Changer d’équipe (coach)" title="Changer d’équipe"><${Icon} name="swap" size=${20} /></button>`}
+          <button type="button" class="icon-btn on-band news-btn" onClick=${() => go({ view: "news" })} aria-label=${N.unseen() ? "Nouveautés, non lues" : "Nouveautés"} title="Nouveautés">
+            <${Icon} name="bell" size=${20} />${N.unseen() ? html`<span class="news-dot"></span>` : null}</button>
           <${ThemeToggle} compact />
           <button class="me-chip" onClick=${() => setSheet({ type: "who" })} aria-label=${C.g("Changer de joueur", "Changer de joueuse")}>${meValid ? q.name(meValid) : "Qui es-tu ?"}</button>
         </div>
       </header>`}
       <main class="main">
         ${store.notice && (view !== "entry" || store.notice.kind === "stale") && html`<div class="page notice-wrap"><p class=${cx("notice", store.notice.kind)}>${store.notice.text}</p></div>`}
+        ${view !== "entry" && view !== "news" && !loading ? html`<${N.NewsBanner} onOpen=${() => go({ view: "news" })} />` : null}
         <${Boundary} key=${view + (route.matchId || "")} onReset=${() => go({ view: "home" })}>${body}<//>
       </main>
       ${view !== "entry" && html`<nav class="tabbar" aria-label="Sections">

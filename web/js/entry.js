@@ -18,27 +18,32 @@
     });
   }
   const fmtDay = (iso) => new Date(iso).toLocaleString("fr-FR", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" });
-  const fieldAria = (s, f) => s.label + " " + f.label.toLowerCase() + (f.p ? " poste " + f.p : "");
+  const fieldAria = (s, f) => (f.p ? s.label + " " + f.label.toLowerCase() + " poste " + f.p : C.fieldLabel(s, f));
 
-  /* Une compétence (service, bloc…) : une case par résultat, + au toucher, − dans le coin. */
+  /* Une compétence (service, bloc…) : une case par résultat, + au toucher, − dans le coin. Les gestes comptés par
+     poste (passe, attaque) ou par situation (réception) ont une grille : un résultat par ligne, une colonne chacun. */
   function TapPad({ s, set, onBump, onMinus }) {
     const val = (f) => C.setVal(set, s.key, f.k);
     const tile = (f, cell) => html`<${Tile} key=${f.k} f=${f} cell=${cell} n=${val(f)}
       onTap=${() => onBump(s.key, f.k)} onMinus=${() => onMinus(s.key, f.k)} aria=${fieldAria(s, f)} />`;
-    if (!s.hasPostes) return html`<div class=${"pad c" + s.fields.length}>${s.fields.map((f) => tile(f, false))}</div>`;
+    // Stats d’avant les situations : visibles seulement dans un set qui en a, pour pouvoir les corriger.
+    const shown = s.fields.filter((f) => !f.legacy || val(f) > 0);
+    if (!s.hasCols) return html`<div class=${"pad c" + shown.length}>${shown.map((f) => tile(f, false))}</div>`;
     const rows = [];
-    s.fields.forEach((f) => { if (f.p && rows.indexOf(f.o) < 0) rows.push(f.o); });
-    const extras = s.fields.filter((f) => !f.p);
-    return html`<div class=${cx("matrix", s.postes.length > 3 && "wide")} style=${"--mx-cols:" + s.postes.length}>
-      <div class="mx-head"><span></span>${s.postes.map((p) => html`<span key=${p.n}><b>${p.label}</b><small>${p.sub}</small></span>`)}</div>
+    shown.forEach((f) => { if (f.c && rows.indexOf(f.o) < 0) rows.push(f.o); });
+    const extras = shown.filter((f) => !f.c);
+    const old = extras.some((f) => f.legacy);
+    return html`<div class=${cx("matrix", s.cols.length > 3 && "wide")} style=${"--mx-cols:" + s.cols.length}>
+      <div class="mx-head"><span></span>${s.cols.map((p) => html`<span key=${p.n}><b>${p.label}</b><small>${p.sub}</small></span>`)}</div>
       ${rows.map((o) => {
         const oc = s.outcomes[o];
         return html`<div class="mx-row" key=${o}>
           <div class=${"mx-lbl l" + oc.lvl}><b>${oc.label}${oc.pt ? html` <span class=${cx("tile-pt inline", oc.pt > 0 ? "plus" : "minus")}>${oc.pt > 0 ? "+1 pt" : "−1 pt"}</span>` : null}</b><small>${oc.hint}</small></div>
-          ${s.postes.map((p) => tile(s.fields.find((x) => x.o === o && x.p === p.n), true))}
+          ${s.cols.map((p) => tile(s.fields.find((x) => x.o === o && x.c === p.n), true))}
         </div>`;
       })}
-      <div class=${"pad c" + extras.length}>${extras.map((f) => tile(f, false))}</div>
+      ${old ? html`<p class="mx-old muted small">Comptées sans situation, avant qu’on les distingue : − pour corriger.</p>` : null}
+      ${extras.length ? html`<div class=${"pad c" + extras.length}>${extras.map((f) => tile(f, false))}</div>` : null}
     </div>`;
   }
 
@@ -179,7 +184,7 @@
     const cur = onSet ? sets[tab - 1] : null;
     const sl = onSet ? C.scoreLine([cur]) : null;
     const last = undo[undo.length - 1];
-    const lastLabel = last ? (() => { const s = C.SKILL[last.sk]; const f = s.fields.find((x) => x.k === last.k); return s.label + " " + f.label.toLowerCase() + (f.p ? " P" + f.p : "") + (last.set !== tab ? " (set " + last.set + ")" : ""); })() : "";
+    const lastLabel = last ? (() => { const s = C.SKILL[last.sk]; const f = s.fields.find((x) => x.k === last.k); return C.fieldLabel(s, f) + (last.set !== tab ? " (set " + last.set + ")" : ""); })() : "";
     const tabs = [];
     for (let i = 1; i <= nSets; i++) tabs.push(i);
     const nextTab = !onSet ? null : tab < nSets ? tab + 1 : "bilan";

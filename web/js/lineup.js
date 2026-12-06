@@ -35,11 +35,24 @@
     const ps = players.map((p) => ({ id: p.id, name: p.name, poste: posteOf(p.id) }));
     return ROLE_ORDER.concat([""]).map((k) => ({ k, label: k ? roleLabel(k) : "Sans poste", players: ps.filter((p) => p.poste === k) })).filter((g) => g.players.length);
   }
-  const partnerIn = (lu, id) => { const pr = (lu.pairs || []).find((x) => x.includes(id)); return pr ? pr.find((x) => x !== id) : ""; };
-  /* Remplaçants : les joueurs qui ne sont ni sur le terrain ni libéro, avec leur binôme s’il joue. */
+  /* Binômes : un joueur du terrain a au plus un binôme ; un remplaçant peut être le binôme de plusieurs titulaires
+     (un R4 remplaçant pour les deux R4, par exemple). */
+  const partnersIn = (lu, id) => (lu.pairs || []).filter((x) => x.includes(id)).map((pr) => pr.find((x) => x !== id));
+  const partnerIn = (lu, id) => partnersIn(lu, id)[0] || "";
+  /* Binômes encore utiles : au moins un des deux joue ; deux fois le même binôme n’en fait qu’un. */
+  function livePairs(pairs, positions, libero) {
+    const on = new Set(Object.values(positions || {}).concat([libero]).filter(Boolean)), seen = new Set();
+    return (pairs || []).filter((pr) => {
+      const k = pr.slice().sort().join("|");
+      if (pr.length !== 2 || pr[0] === pr[1] || seen.has(k) || !pr.some((x) => on.has(x))) return false;
+      seen.add(k);
+      return true;
+    });
+  }
+  /* Remplaçants : les joueurs qui ne sont ni sur le terrain ni libéro, avec les titulaires dont ils sont le binôme. */
   function bench(lu, players) {
     const on = new Set(onCourt(lu));
-    return players.filter((p) => !on.has(p.id)).map((p) => { const partner = partnerIn(lu, p.id); return { id: p.id, name: p.name, poste: posteOf(p.id), partner: partner && on.has(partner) ? partner : "" }; });
+    return players.filter((p) => !on.has(p.id)).map((p) => ({ id: p.id, name: p.name, poste: posteOf(p.id), partners: partnersIn(lu, p.id).filter((x) => on.has(x)) }));
   }
   /* Échauffement : une heure avant le match. */
   function warmup(time) {
@@ -57,7 +70,8 @@
   function keepOnly(tpl, players) {
     const ok = new Set(players.map((p) => p.id)), positions = {};
     Object.keys(tpl.positions || {}).forEach((k) => { if (ok.has(tpl.positions[k])) positions[k] = tpl.positions[k]; });
-    return { positions, libero: ok.has(tpl.libero) ? tpl.libero : "", pairs: (tpl.pairs || []).filter((pr) => pr.every((id) => ok.has(id))).map((x) => x.slice()),
+    const libero = ok.has(tpl.libero) ? tpl.libero : "";
+    return { positions, libero, pairs: livePairs((tpl.pairs || []).filter((pr) => pr.every((id) => ok.has(id))).map((x) => x.slice()), positions, libero),
       dropped: outIds(cloneLineup(tpl), players) };
   }
   const cloneLineup = (x) => ({ label: x.label || "", positions: Object.assign({}, x.positions || {}), libero: x.libero || "", pairs: (x.pairs || []).map((p) => p.slice()), comment: x.comment || "" });
@@ -67,16 +81,17 @@
   function Tile({ id, slot, libero, editor, players, lu, onPick, onPair, check }) {
     const poste = libero ? "libero" : posteOf(id);
     const head = libero ? "Libéro" : id ? slot.p + " · " + (roleLabel(poste) || "poste ?") : slot.label;
-    const partner = id ? partnerIn(lu, id) : "";
+    const partners = id ? partnersIn(lu, id) : [];
+    const partner = partners[0] || "";
     const isOut = (x) => !!check && !!x && !!players && !players.some((p) => p.id === x); // pas dans les joueurs du match
     const OUT = C.g(" (pas convoqué)", " (pas convoquée)");
     if (editor) {
       const on = onCourt(lu), taken = new Set(on.filter((x) => x !== id));
       const opts = libero ? [{ k: "", label: "", players: players.filter((p) => !taken.has(p.id)).map((p) => ({ id: p.id, name: p.name, poste: posteOf(p.id) })) }] : grouped(players);
-      // Binôme : un remplaçant qui n’est pas déjà en binôme, ceux du même poste en premier.
-      const paired = new Set([].concat.apply([], lu.pairs || []));
-      const candidates = players.filter((p) => !on.includes(p.id) && !paired.has(p.id))
+      // Binôme : un remplaçant, même s’il est déjà le binôme d’un autre titulaire ; ceux du même poste en premier.
+      const candidates = players.filter((p) => !on.includes(p.id))
         .sort((x, y) => (posteOf(x.id) === poste ? 0 : 1) - (posteOf(y.id) === poste ? 0 : 1));
+      const alsoOf = (x) => partnersIn(lu, x).filter((y) => y !== id && on.includes(y)); // titulaires dont il est déjà le binôme
       return html`<div class=${cx("vb-pos edit", "pos-" + (poste || "none"), id && "set", libero && "lib", slot.col && "col-" + slot.col)}>
         <span class="vb-head">${head}</span>
         <select value=${id || ""} aria-label=${libero ? "Libéro" : C.g("Joueur ", "Joueuse ") + slot.label.toLowerCase()} onChange=${(e) => onPick(e.target.value)}>
@@ -86,19 +101,22 @@
             ? opts[0].players.map((x) => html`<option key=${x.id} value=${x.id}>${x.name}</option>`)
             : opts.map((g) => html`<optgroup key=${g.k} label=${g.label}>${g.players.map((x) => html`<option key=${x.id} value=${x.id} disabled=${taken.has(x.id)}>${x.name}${taken.has(x.id) ? " (déjà placé)" : ""}</option>`)}</optgroup>`)}
         </select>
-        ${!id ? null : partner
-          ? html`<span class=${cx("vb-pair-chip", isOut(partner) && "out")} title="Binôme"><${Icon} name="swap" size=${13} /><span>${q.name(partner)}${isOut(partner) ? OUT : ""}</span>
-              <button type="button" aria-label=${"Retirer le binôme " + q.name(partner)} onClick=${() => onPair(id, "")}><${Icon} name="x" size=${13} /></button></span>`
-          : candidates.length ? html`<select class="vb-pair-sel" value="" aria-label=${"Binôme de " + q.name(id)} onChange=${(e) => onPair(id, e.target.value)}>
-              <option value="">+ binôme</option>
-              ${candidates.map((x) => html`<option key=${x.id} value=${x.id}>${x.name}${posteOf(x.id) ? " · " + roleLabel(posteOf(x.id)) : ""}</option>`)}
-            </select>` : null}
+        ${!id ? null : partner || candidates.length
+          ? html`<label class=${cx("vb-pair-pick", partner && "set", isOut(partner) && "out")} title="Binôme">
+              ${partner ? html`<${Icon} name="swap" size=${13} />` : null}
+              <select class="vb-pair-sel" value=${partner} aria-label=${"Binôme de " + q.name(id)} onChange=${(e) => onPair(id, e.target.value, partner)}>
+                <option value="">${partner ? "Retirer le binôme" : "+ binôme"}</option>
+                ${partner && !candidates.some((x) => x.id === partner) ? html`<option value=${partner}>${q.name(partner) + (isOut(partner) ? OUT : "")}</option>` : null}
+                ${candidates.map((x) => { const also = x.id === partner ? [] : alsoOf(x.id); return html`<option key=${x.id} value=${x.id}>${x.name}${isOut(x.id) ? OUT : ""}${posteOf(x.id) ? " · " + roleLabel(posteOf(x.id)) : ""}${also.length ? " (déjà binôme : " + also.map(q.name).join(", ") + ")" : ""}</option>`; })}
+              </select></label>`
+          : null}
+        ${partners.length > 1 ? html`<small class="vb-pair">Aussi binôme de ${partners.slice(1).map(q.name).join(", ")}</small>` : null}
       </div>`;
     }
     return html`<div class=${cx("vb-pos", "pos-" + (id ? poste || "none" : "empty"), libero && "lib", slot && slot.col && "col-" + slot.col, isOut(id) && "out")} title=${isOut(id) ? q.name(id) + OUT : ""}>
       <span class="vb-head">${head}</span>
       <b class="vb-name">${id ? q.name(id) : "—"}</b>
-      ${partner ? html`<small class=${cx("vb-pair", isOut(partner) && "out")} title=${isOut(partner) ? "Binôme" + OUT : "Binôme"}><${Icon} name="swap" size=${12} />${q.name(partner)}</small>` : null}
+      ${partners.map((x) => html`<small key=${x} class=${cx("vb-pair", isOut(x) && "out")} title=${isOut(x) ? "Binôme" + OUT : "Binôme"}><${Icon} name="swap" size=${12} />${q.name(x)}</small>`)}
     </div>`;
   }
   /* Le terrain vu de notre fond, filet en haut ; le libéro à côté, à la hauteur de la rangée arrière. */
@@ -121,7 +139,7 @@
     if (!list.length) return null;
     return html`<div class="vb-bench">
       <span class="eyebrow">${C.g("Remplaçants", "Remplaçantes")}</span>
-      <ul>${list.map((p) => html`<li key=${p.id} class=${"pos-" + (p.poste || "none")}><span class="vb-dot"></span><b>${p.name}</b><small>${roleLabel(p.poste) || ""}</small>${p.partner ? html`<span class="vb-pair" title="Binôme"><${Icon} name="swap" size=${13} />${q.name(p.partner)}</span>` : null}</li>`)}</ul>
+      <ul>${list.map((p) => html`<li key=${p.id} class=${"pos-" + (p.poste || "none")}><span class="vb-dot"></span><b>${p.name}</b><small>${roleLabel(p.poste) || ""}</small>${p.partners.length ? html`<span class="vb-pair" title="Binôme"><${Icon} name="swap" size=${13} />${p.partners.map(q.name).join(", ")}</span>` : null}</li>`)}</ul>
     </div>`;
   }
   /* Une compo en lecture : terrain (avec les binômes), commentaire, remplaçants. */
@@ -149,15 +167,18 @@
     // Mises à jour fonctionnelles : deux changements dans la même seconde ne s’écrasent pas.
     const update = (patch) => setLineups((prev) => prev.map((x, i) => (i === cur ? Object.assign({}, x, patch) : x)));
     const pick = (p, id) => {
-      if (p === "libero") { update({ libero: id }); return; }
+      if (p === "libero") { update({ libero: id, pairs: livePairs(lu.pairs, lu.positions, id) }); return; }
       const positions = Object.assign({}, lu.positions);
       if (id) positions[p] = id; else delete positions[p];
-      update({ positions });
+      // Le binôme d’un joueur qui quitte le terrain disparaît avec lui (sinon le remplaçant resterait lié, sans qu’on le voie).
+      update({ positions, pairs: livePairs(lu.pairs, positions, lu.libero) });
     };
-    // Binôme d’un joueur du terrain : on le remplace (other) ou on le retire (other vide).
-    const pair = (id, other) => setLineups((prev) => prev.map((x, i) => {
+    /* Binôme d’un joueur du terrain : on remplace son binôme actuel (prev) par other, ou on le retire (other vide).
+       Les autres binômes de other restent : un remplaçant peut couvrir plusieurs titulaires. */
+    const pair = (id, other, prev) => setLineups((prev2) => prev2.map((x, i) => {
       if (i !== cur) return x;
-      const pairs = (x.pairs || []).filter((pr) => !pr.includes(id) && !(other && pr.includes(other)));
+      const same = (pr, a, b) => pr.includes(a) && pr.includes(b);
+      const pairs = (x.pairs || []).filter((pr) => !(prev && same(pr, id, prev)) && !(other && same(pr, id, other)));
       return Object.assign({}, x, { pairs: other ? pairs.concat([[id, other]]) : pairs });
     }));
     // Compo type appliquée à un match : seuls les joueurs du match sont repris.
@@ -169,7 +190,7 @@
     };
     const add = () => { if (lineups.length < 4) { setLineups(lineups.concat([emptyLineup("Set " + (lineups.length + 1))])); setCur(lineups.length); } };
     const remove = () => { const next = lineups.filter((_, i) => i !== cur); setLineups(next.length ? next : [emptyLineup("Set 1")]); setCur(0); };
-    const clean = (x) => ({ label: (x.label || "").trim(), positions: x.positions, libero: x.libero || "", pairs: x.pairs || [], comment: (x.comment || "").trim() });
+    const clean = (x) => ({ label: (x.label || "").trim(), positions: x.positions, libero: x.libero || "", pairs: livePairs(x.pairs, x.positions, x.libero), comment: (x.comment || "").trim() });
     const saveTemplate = (tplName) => {
       const list = q.templates().slice();
       const id = template ? template.id : C.uid("t-");
@@ -209,11 +230,12 @@
             </div></div>
         </div>`}
       <p class="muted small">${SIX
-        ? "Place les six joueurs sur le terrain et le libéro à côté (les listes sont rangées par poste). « + binôme » sous un joueur lui associe un remplaçant au profil proche."
-        : C.g("Place les quatre joueurs sur le terrain, en losange : poste 3 au filet, postes 4 et 2 sur les ailes, poste 1 à l’arrière (les listes sont rangées par poste). « + binôme » sous un joueur lui associe un remplaçant au profil proche.",
-          "Place les quatre joueuses sur le terrain, en losange : poste 3 au filet, postes 4 et 2 sur les ailes, poste 1 à l’arrière (les listes sont rangées par poste). « + binôme » sous une joueuse lui associe une remplaçante au profil proche.")}</p>
+        ? "Place les six joueurs sur le terrain et le libéro à côté (les listes sont rangées par poste). « + binôme » sous un joueur lui associe un remplaçant au profil proche ; un même remplaçant peut être le binôme de plusieurs titulaires."
+        : C.g("Place les quatre joueurs sur le terrain, en losange : poste 3 au filet, postes 4 et 2 sur les ailes, poste 1 à l’arrière (les listes sont rangées par poste). « + binôme » sous un joueur lui associe un remplaçant au profil proche ; un même remplaçant peut être le binôme de plusieurs titulaires.",
+          "Place les quatre joueuses sur le terrain, en losange : poste 3 au filet, postes 4 et 2 sur les ailes, poste 1 à l’arrière (les listes sont rangées par poste). « + binôme » sous une joueuse lui associe une remplaçante au profil proche ; une même remplaçante peut être le binôme de plusieurs titulaires.")}</p>
       ${!isTemplate ? html`<p class="muted small">Les compos d’un match sont lues par l’équipe comme celles du match. Pour un entraînement, utilise plutôt « Compos d’entraînement » dans l’onglet Équipe.</p>` : null}
       ${outNow.length ? html`<p class="vb-out-note" role="alert"><${Icon} name="info" size=${16} /><span>${outNow.map(q.name).join(", ")} : pas dans ${C.g("les joueurs", "les joueuses")} du match. Remplace-les, ou ajoute-les au match avec « Date, lieu, ${C.g("joueurs", "joueuses")} ».</span></p>` : null}
+      ${onCourt(lu).length && !bench(lu, players).length ? html`<p class="muted small">${C.g("Aucun remplaçant", "Aucune remplaçante")} : ${C.g("tous les joueurs", "toutes les joueuses")} ${isTemplate ? "de l’effectif" : "du match"} sont sur le terrain, il n’y a personne à mettre en binôme.</p>` : null}
       <${Court} lu=${lu} editor players=${players} onPick=${pick} onPair=${pair} check=${!isTemplate} />
       <div class="field"><label for="lu-comment"><b>Commentaire du coach</b><small>sur cette compo</small></label>
         <textarea id="lu-comment" rows="3" maxlength="1000" value=${lu.comment || ""} onInput=${(e) => update({ comment: e.target.value })} placeholder=${SIX ? "ex. Kévin et Lucas permutent si la réception souffre" : "ex. On permute à l’arrière si la réception souffre"}></textarea></div>
@@ -400,10 +422,11 @@
       <${LineupCard} m=${m} openSheet=${openSheet} compact />
     </div>`;
   }
-  /* Binôme d’un joueur dans les compos d’un match (pour la liste des convoqués). */
+  /* Binômes d’un joueur dans les compos d’un match (pour la liste des convoqués). */
   function partnerOf(m, id) {
-    for (const lu of m.lineups || []) { const p = partnerIn(lu, id); if (p) return p; }
-    return "";
+    const all = [];
+    (m.lineups || []).forEach((lu) => partnersIn(lu, id).forEach((p) => { if (all.indexOf(p) < 0) all.push(p); }));
+    return all;
   }
 
   /* ---------- Page d’un match à venir ---------- */
@@ -497,7 +520,7 @@
             <div class="block-head"><h2 class="h-sec">${C.g("Joueurs convoqués", "Joueuses convoquées")}</h2><span class="muted">${plural(players.length, C.g("joueur", "joueuse"), C.g("joueurs", "joueuses"))}</span></div>
             ${q.squadOf(m.id) && info && store.sporteasy && store.sporteasy.applied.includes(info.code) ? html`<p class="muted small">D’après les dispos SportEasy, reprises à chaque nouvelle réponse. Le coach peut ajuster avec « Date, lieu, ${C.g("joueurs", "joueuses")} ».</p>` : null}
             ${q.squadOf(m.id) ? null : html`<p class="muted small">Tout l’effectif, tant que le coach n’a pas fait sa sélection (« Date, lieu, ${C.g("joueurs", "joueuses")} »).</p>`}
-            <div class="up-squad">${groups.map((g) => html`<div key=${g.k} class=${"pos-" + (g.k || "none")}><span class="eyebrow"><span class="vb-dot"></span>${g.label}</span><ul>${g.players.map((p) => { const partner = partnerOf(m, p.id); return html`<li key=${p.id}>${p.name}${partner ? html`<small class="vb-pair"><${Icon} name="swap" size=${12} />${q.name(partner)}</small>` : null}</li>`; })}</ul></div>`)}</div>
+            <div class="up-squad">${groups.map((g) => html`<div key=${g.k} class=${"pos-" + (g.k || "none")}><span class="eyebrow"><span class="vb-dot"></span>${g.label}</span><ul>${g.players.map((p) => { const partners = partnerOf(m, p.id); return html`<li key=${p.id}>${p.name}${partners.length ? html`<small class="vb-pair"><${Icon} name="swap" size=${12} />${partners.map(q.name).join(", ")}</small>` : null}</li>`; })}</ul></div>`)}</div>
           </section>
         </div>
         </div>

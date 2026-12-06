@@ -3,7 +3,8 @@ from stator.models import StatCount, db
 FICHE = {
     "id": "m-exemple__joueur-a", "matchId": "m-exemple", "playerId": "joueur-a",
     "sets": {"1": {"service": {"incisif": 1, "cadeau": 1, "erreur": 1}, "attaque": {"decisive_p3": 3, "erreur": 2}},
-             "2": {"bloc": {"present": 5}}},
+             # Réceptions par situation, et une réception comptée avant les situations (toujours acceptée).
+             "2": {"bloc": {"present": 5}, "reception": {"reussie_service": 4, "correcte_attaque": 1, "erreur_relance": 1, "reussie": 2}}},
     "bilan": {"pp": "Présent au bloc", "pm": "Service", "cp": "", "cm": ""},
 }
 
@@ -167,10 +168,15 @@ def test_coach_lineups_and_consignes(team):
            dict(LINEUP, positions={"7": "joueur-a"}),                        # position inconnue
            dict(LINEUP, libero="joueur-a"),                                  # le libéro est aussi en position 1
            dict(LINEUP, pairs=[["joueur-a", "joueur-a"]]),                   # binôme avec soi-même
+           dict(LINEUP, pairs=[["joueur-a", "joueur-c"], ["joueur-c", "joueur-a"]]),  # deux fois le même binôme
            dict(LINEUP, comment="x" * 1001)]
     for lineup in bad:
         assert team.put("/api/matches/m-prepa", json=dict(match, lineups=[lineup])).status_code == 400
     assert team.put("/api/matches/m-prepa", json=dict(match, lineups=[LINEUP] * 5)).status_code == 400
+    # Un remplaçant peut être le binôme de plusieurs titulaires (un R4 remplaçant pour les deux R4).
+    shared = dict(LINEUP, pairs=[["joueur-a", "joueur-d"], ["joueur-c", "joueur-d"]])
+    assert team.put("/api/matches/m-prepa", json=dict(match, lineups=[shared])).status_code == 200
+    assert team.get("/api/state").get_json()["matches"]["m-prepa"]["lineups"] == [shared]
     for consignes in ([{"text": "x", "level": 4}], [{"text": "x" * 1001, "level": 1}], [{"text": "x"}], [{"text": "x", "level": True}],
                       [{"text": "x", "level": 1, "roles": ["gardien"]}], [{"text": "x", "level": 1, "roles": "passeur"}]):
         assert team.put("/api/matches/m-prepa", json=dict(match, consignes=consignes)).status_code == 400

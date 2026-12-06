@@ -387,6 +387,12 @@ select { min-height: 40px; border-radius: 10px; border: 1px solid var(--line-2);
 .vb-pos.col-3 { grid-column: 3; }
 /* Binôme dans la case : petite liste « + binôme », puis une pastille avec une croix pour le retirer. */
 .vb-pos.edit select.vb-pair-sel { min-height: 30px; font-size: 12.5px; font-weight: 600; color: var(--muted); border-style: dashed; background: transparent; }
+/* Binôme choisi : la même liste, en pastille pleine, pour le changer ou le retirer d’un geste. */
+.vb-pair-pick { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.vb-pair-pick .ico { color: var(--muted); flex: none; }
+.vb-pair-pick select { flex: 1 1 auto; min-width: 0; }
+.vb-pos.edit .vb-pair-pick.set select.vb-pair-sel { border-style: solid; color: var(--ink-2); font-weight: 700; background: var(--surface); border-radius: 999px; }
+.vb-pair-pick.out select { text-decoration: line-through; opacity: 0.7; }
 .vb-pair-chip { display: inline-flex; align-items: center; gap: 4px; align-self: flex-start; max-width: 100%; font-size: 12.5px; font-weight: 700; color: var(--ink-2); background: var(--surface); border: 1px solid var(--line-2); border-radius: 999px; padding: 2px 3px 2px 8px; }
 .vb-pair-chip > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .vb-pair-chip .ico { color: var(--muted); flex: none; }
@@ -1197,6 +1203,28 @@ select { min-height: 40px; border-radius: 10px; border: 1px solid var(--line-2);
   .tuto-body section { scroll-margin-top: 24px; }
 }
 
+/* Nouveautés : lien du menu (pastille tant que la dernière version n’est pas lue), bandeau, page. */
+.news-link { position: relative; display: inline-flex; align-items: center; gap: 8px; align-self: flex-start; border: 0; background: none; color: var(--band-muted); font: inherit; font-size: 13.5px; font-weight: 600; padding: 6px 4px; border-radius: var(--r-sm); }
+.news-link:hover, .news-link.on { color: var(--band-ink); }
+.news-link.dot { color: var(--band-ink); }
+.news-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 2px var(--band, transparent); flex: none; }
+.news-btn { position: relative; }
+.news-btn .news-dot { position: absolute; top: 7px; right: 8px; }
+.news-notice { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; border-color: var(--accent); }
+.news-notice > .ico { color: var(--accent); flex: none; }
+.news-notice > span { flex: 1 1 220px; }
+.news-notice .news-close { width: 34px; height: 34px; }
+.news-page .news-card { margin-top: 14px; }
+.news-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.news-new { font-size: 11.5px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.04em; color: #fff; background: var(--accent); border-radius: 999px; padding: 3px 9px; }
+.news-card.fresh { border-color: var(--accent); }
+.news-meta { margin: 4px 0 8px; font-size: 13px; color: var(--muted); }
+.news-items { margin: 0; padding-left: 20px; display: grid; gap: 6px; }
+.news-items li { line-height: 1.45; }
+/* Réception par situation : stats d’avant les situations, taux par situation dans le bilan. */
+.mx-old { margin: 4px 0 0; }
+.dist-sit { color: var(--muted); }
+.help-sit { margin: 10px 0; }
 .app-version { font-size: 11.5px; color: var(--band-muted); margin-left: 4px; font-variant-numeric: tabular-nums; }
 
 /* ---------- Nouveau match ---------- */
@@ -1407,4 +1435,5 @@ a.coach-team:hover { background: var(--band-wash); border-color: var(--band-line
 <script src="js/views-match.js"></script>
 <script src="js/views-season.js"></script>
 <script src="js/views-tuto.js"></script>
+<script src="js/news.js"></script>
 <script src="js/app.js"></script>
