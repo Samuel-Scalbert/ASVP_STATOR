@@ -14,6 +14,13 @@
      sans jargon technique. shot : capture d’écran d’une grosse mise à jour, en double résolution (affichée à moitié), dans img/news/ (WebP de 60 Ko au plus,
      peu de stockage sur le serveur : voir le test), avec shotAlt pour la décrire. Données fictives : le dépôt est public. */
   const NEWS = [
+    { v: "1.28.0", date: "2026-12-06", time: "17:05", title: "Fiche de l’équipe, comparaison par poste", items: [
+      "Saison : avec « L’équipe », une fiche de l’équipe dans le même style que la fiche perso : points et fautes par set, chaque match set par set (gagnés en vert, perdus en rouge), d’où viennent les points et chaque geste.",
+      "La fiche de l’équipe compare aussi les 3 derniers matchs à toute la saison, pour voir si l’équipe progresse.",
+      "Elle montre qui est en tête de l’équipe (points, points par set, points − fautes par set, sets joués) et ce que rapporte chaque poste par set.",
+      "Un bouton « Stats de l’équipe », à côté de « Voir », revient à l’équipe depuis la fiche d’un " + J + ".",
+      "Fiche perso : « Comparer à » permet de se comparer aux autres " + C.g("joueurs", "joueuses") + " du même poste (les autres centraux, les autres passeurs…) au lieu de toute l’équipe, avec le tableau de tous ceux du poste.",
+    ] },
     { v: "1.27.0", date: "2026-12-06", time: "15:54", shot: "img/news/1.27.0.webp", shotAlt: "Trois rappels encadrés en bleu : « Ta fiche contre Libéro Libéré n’est pas faite », avec les boutons Remplir ma fiche et Je ne suis pas entré en jeu.", title: "Rappel des fiches à faire", items: [
       "Un encadré bleu en haut des pages rappelle chaque match de la saison où ta fiche n’est pas faite, avec « Remplir ma fiche » qui l’ouvre directement.",
       C.g("Venu", "Venue") + " au match mais pas " + C.g("entré", "entrée") + " en jeu ? « " + C.g("Je ne suis pas entré en jeu", "Je ne suis pas entrée en jeu") + " » te retire des " + C.g("joueurs", "joueuses") + " du match : plus de fiche à remplir, et l’avancement des fiches du match en tient compte. Si tu remplis quand même ta fiche, tu y reviens.",

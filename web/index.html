@@ -1250,6 +1250,38 @@ select { min-height: 40px; border-radius: 10px; border: 1px solid var(--line-2);
 .perso-poste { font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.04em; padding: 2px 9px; border-radius: 999px; background: var(--p-none-bg); color: var(--p-none); }
 .pos-passeur .perso-poste { background: var(--p-passeur-bg); color: var(--p-passeur); } .pos-pointu .perso-poste { background: var(--p-pointu-bg); color: var(--p-pointu); }
 .pos-r4 .perso-poste { background: var(--p-r4-bg); color: var(--p-r4); } .pos-central .perso-poste { background: var(--p-central-bg); color: var(--p-central); } .pos-libero .perso-poste { background: var(--p-libero-bg); color: var(--p-libero); }
+.perso-cmp { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; margin: -2px 0 14px; }
+.perso-cmp .seg-ctl button { min-height: 38px; padding: 0 14px; white-space: nowrap; }
+.perso-cmp .seg-ctl button small { font-weight: 500; opacity: 0.8; }
+.perso-cmp .seg-ctl button:disabled { color: var(--muted); cursor: not-allowed; }
+.poste-tbl { margin-bottom: 6px; }
+.cmp { display: grid; gap: 4px; margin: 2px 0 8px; }
+.cmp-row { display: grid; grid-template-columns: minmax(84px, 9.5em) minmax(0, 1fr) 46px 52px; align-items: center; gap: 8px; font-size: 13px; }
+.cmp-who { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-2); }
+.cmp-row.me .cmp-who { font-weight: 800; color: var(--ink); }
+.cmp-track { height: 12px; border-radius: 999px; background: var(--surface-2); overflow: hidden; }
+.cmp-track span { display: block; height: 100%; border-radius: 999px; }
+.cmp-row.me .cmp-track span { background: var(--o1); }
+.cmp-row.ref .cmp-track span { background: var(--muted); opacity: 0.55; }
+.cmp-pct { text-align: right; font-variant-numeric: tabular-nums; }
+.cmp-row.ref .cmp-pct { font-weight: 600; color: var(--ink-2); }
+.cmp-n { color: var(--muted); font-variant-numeric: tabular-nums; }
+.cmp-verdict { margin: 2px 0 0; font-size: 13px; font-weight: 800; }
+.cmp-verdict span { font-weight: 500; color: var(--ink-2); }
+.cmp-verdict.pos { color: var(--good-ink); } .cmp-verdict.neg { color: var(--bad-ink); } .cmp-verdict.eq { color: var(--ink-2); }
+.team-card { border-top-color: var(--o1); }
+.perso-kpis.team-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@media (max-width: 760px) { .perso-kpis.team-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); } .team-kpis .pk { padding: 10px; } }
+.pr-set.won { background: var(--good); border: 1.5px solid var(--good); color: var(--surface); }
+.pr-set.lost { border-style: solid; border-color: var(--bad); color: var(--bad-ink); background: var(--bad-bg); }
+.pr-n.win { color: var(--good-ink); } .pr-n.loss { color: var(--bad-ink); }
+.leaders { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.leaders li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 10px; font-size: 14px; }
+.ld-l { color: var(--ink-2); }
+.ld-v { font-weight: 800; font-variant-numeric: tabular-nums; min-width: 84px; text-align: right; }
+.perso-poste-sm { font-size: 11.5px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.04em; padding: 1px 8px; border-radius: 999px; background: var(--p-none-bg); color: var(--p-none); }
+.perso-poste-sm.pos-passeur { background: var(--p-passeur-bg); color: var(--p-passeur); } .perso-poste-sm.pos-pointu { background: var(--p-pointu-bg); color: var(--p-pointu); }
+.perso-poste-sm.pos-r4 { background: var(--p-r4-bg); color: var(--p-r4); } .perso-poste-sm.pos-central { background: var(--p-central-bg); color: var(--p-central); } .perso-poste-sm.pos-libero { background: var(--p-libero-bg); color: var(--p-libero); }
 .perso-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
 .pk { display: flex; flex-direction: column; gap: 3px; border-radius: 12px; padding: 12px 14px; border-left: 5px solid; min-width: 0; }
 .pk-l { font-size: 12.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; color: var(--ink-2); }
