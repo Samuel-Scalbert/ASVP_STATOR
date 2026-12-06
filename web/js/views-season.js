@@ -226,9 +226,9 @@
 
           ${byPoste.length ? html`<h3 class="h-sub">Par poste</h3>
             <div class="tbl-wrap"><table class="tbl poste-tbl">
-              <thead><tr><th scope="col" class="left">Poste</th><th scope="col">Sets<small>joués</small></th><th scope="col">Pts<small>par set</small></th><th scope="col">Fautes<small>par set</small></th><th scope="col">+/−<small>par set</small></th></tr></thead>
+              <thead><tr><th scope="col" class="left">Poste</th><th scope="col">Pts<small>par set</small></th><th scope="col">Fautes<small>par set</small></th><th scope="col">+/−<small>par set</small></th></tr></thead>
               <tbody>${byPoste.map((x) => html`<tr key=${x.ro.k}><th scope="row" class="left"><span class=${"perso-poste-sm pos-" + x.ro.k}>${x.ro.label}</span><small>${plural(x.n, C.g("joueur", "joueuse"), C.g("joueurs", "joueuses"))}</small></th>
-                <td>${x.played}</td><td><b>${nf(x.P / x.played)}</b></td><td>${nf(x.F / x.played)}</td>
+                <td><b>${nf(x.P / x.played)}</b></td><td>${nf(x.F / x.played)}</td>
                 <td><span class=${cx("diff-n", x.P > x.F && "pos", x.P < x.F && "neg")}>${(x.P > x.F ? "+" : "") + nf((x.P - x.F) / x.played)}</span></td></tr>`)}</tbody>
             </table></div>
             <p class="muted small">Par set joué par ${C.g("un joueur", "une joueuse")} du poste : de quoi comparer les postes entre eux.</p>` : null}
