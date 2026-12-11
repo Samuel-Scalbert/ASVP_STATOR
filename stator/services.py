@@ -204,8 +204,8 @@ def save_config(doc: dict, roles: set[str]) -> None:
         s = db.session.get(Setting, "player_consignes") or Setting(key="player_consignes")
         s.value = json.dumps(_consignes_perso(doc.get("consignes") or {}), ensure_ascii=False, separators=(",", ":"))
         db.session.add(s)
-    # Schémas (onglet Schémas) : même règle que les consignes perso, seul le coach connecté les change.
-    if "schemas" in doc and (coach.profile() is None or coach.is_coach()):
+    # Schémas (onglet Schémas) : tout le monde les change, coach comme joueurs.
+    if "schemas" in doc:
         s = db.session.get(Setting, "schemas") or Setting(key="schemas")
         s.value = json.dumps(_schemas(doc.get("schemas") or [], roles), ensure_ascii=False, separators=(",", ":"))
         db.session.add(s)

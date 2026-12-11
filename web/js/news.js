@@ -14,6 +14,10 @@
      sans jargon technique. shot : capture d’écran d’une grosse mise à jour, en double résolution (affichée à moitié), dans img/news/ (WebP de 60 Ko au plus,
      peu de stockage sur le serveur : voir le test), avec shotAlt pour la décrire. Données fictives : le dépôt est public. */
   const NEWS = [
+    { v: "1.29.0", date: "2026-12-11", time: "10:08", six: true, title: "Schémas modifiables par tout le monde", items: [
+      "Onglet Schémas : tout le monde peut maintenant créer, modifier, dupliquer et supprimer les schémas, plus seulement le coach.",
+      "Exporter et Importer sont aussi ouverts à tous.",
+    ] },
     { v: "1.28.1", date: "2026-12-06", time: "17:10", title: "Tableau par poste allégé", items: [
       "Fiche de l’équipe : le tableau « Par poste » ne montre plus les sets joués, seulement les points, les fautes et les +/− par set de chaque poste.",
     ] },

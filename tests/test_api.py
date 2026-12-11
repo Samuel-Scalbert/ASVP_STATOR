@@ -321,7 +321,7 @@ SCHEMA = {"id": "sc-bloc-4", "name": "Bloc sur leur 4", "cat": "bloc", "rot": 0,
           "opp": [[8, -1]]}
 
 
-def test_schemas_written_by_the_coach_only(app, team):
+def test_schemas_written_by_everyone(app, team):
     from tests.test_teams import make_coach
     roster = team.get("/api/state").get_json()["config"]["roster"]
     schemas = lambda: team.get("/api/state").get_json()["config"]["schemas"]
@@ -336,13 +336,13 @@ def test_schemas_written_by_the_coach_only(app, team):
     old = dict(SCHEMA, players=[dict(SCHEMA["players"][0], label="R4a"), SCHEMA["players"][1]])
     assert team.put("/api/config", json={"roster": roster, "schemas": [old]}).status_code == 200
     assert schemas() == [SCHEMA]
-    # Avec un profil coach : un joueur ne les change pas.
+    # Avec un profil coach : un joueur les change aussi, et le coach connecté de même.
     make_coach(app)
     assert team.put("/api/config", json={"roster": roster, "schemas": []}).status_code == 200
-    assert schemas() == [SCHEMA]
-    team.post("/api/coach/login", json={"password": "mot-de-passe-coach"})
-    assert team.put("/api/config", json={"roster": roster, "schemas": []}).status_code == 200
     assert schemas() == []
+    team.post("/api/coach/login", json={"password": "mot-de-passe-coach"})
+    assert team.put("/api/config", json={"roster": roster, "schemas": [SCHEMA]}).status_code == 200
+    assert schemas() == [SCHEMA]
 
 
 def test_schemas_rejected(team):

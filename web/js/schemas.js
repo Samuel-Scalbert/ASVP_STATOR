@@ -1,10 +1,10 @@
-/* ASVP Stator — schémas du coach : positions des joueurs et zones de responsabilité au sol (bloc, réception…).
-   Le coach dessine ses schémas types : il déplace les pastilles des joueurs, pose des zones qu’il déforme par leurs
-   coins, place l’attaquant adverse. Les joueurs les consultent, et tout le monde peut les faire défiler en plein écran
+/* ASVP Stator — schémas de l’équipe : positions des joueurs et zones de responsabilité au sol (bloc, réception…).
+   Coach ou joueur, chacun dessine des schémas types : il déplace les pastilles des joueurs, pose des zones qu’il déforme
+   par leurs coins, place l’attaquant adverse. Tout le monde peut aussi les faire défiler en plein écran
    (mode présentation : vestiaire, temps mort).
    Coordonnées en mètres sur notre demi-terrain vu de notre fond : x de 0 (gauche) à 9 (droite), y de 0 (filet) à 9
    (fond) ; y négatif = de l’autre côté du filet (attaquant adverse). Enregistrés dans la config (« schemas »),
-   modifiables par le coach connecté seulement (voir _schemas dans stator/services.py). */
+   modifiables par tout le monde, coach et joueurs (voir _schemas dans stator/services.py). */
 (function (root) {
   "use strict";
   const { html, useState, useEffect, useRef } = root.htmPreact;
@@ -240,8 +240,6 @@
   const DRAFT_KEY = "asvp-stator-schema-draft";
   const short = (t, n) => (t.length > n ? t.slice(0, n - 1).trimEnd() + "…" : t);
 
-  /* Le coach connecté modifie ; sans profil coach sur ce serveur (ou hors serveur), tout le monde (comme les consignes). */
-  const coachMode = () => root.StatorPrep.coachMode();
   const all = () => (store.config && Array.isArray(store.config.schemas) ? store.config.schemas : []);
   const saveAll = (list) => api.saveConfig(Object.assign({}, store.config || {}, { schemas: list }));
 
@@ -825,7 +823,7 @@
   ];
   const byRot = (a, b) => (a.rot || 0) - (b.rot || 0) || a.name.localeCompare(b.name, "fr");
 
-  /* Export / import des schémas (coach) : un fichier JSON pour passer ses schémas d’un serveur à l’autre, par exemple
+  /* Export / import des schémas : un fichier JSON pour passer ses schémas d’un serveur à l’autre, par exemple
      de l’app sur son PC à l’app en ligne. L’import ajoute les nouveaux et remplace ceux qui ont le même identifiant. */
   function exportSchemas(list) {
     const doc = { app: "stator-schemas", version: 1, team: C.TEAM.key, schemas: list };
@@ -855,14 +853,13 @@
   function SchemasPage() {
     const [editing, setEditing] = useState(() => {   // { s, isNew, restored } ; un brouillon laissé en cours est rouvert
       const d = lsGet(DRAFT_KEY, null);
-      return d && d.s && coachMode() ? { s: d.s, isNew: !!d.isNew, restored: true } : null;
+      return d && d.s ? { s: d.s, isNew: !!d.isNew, restored: true } : null;
     });
     const [viewing, setViewing] = useState(null);   // id du schéma ouvert
     const [present, setPresent] = useState(null);   // { items, start } : les schémas à faire défiler et le premier
     const [confirmDel, setConfirmDel] = useState(false);
     const [choosing, setChoosing] = useState(false); // choix du départ d’un nouveau schéma : P1 à P6, au service ou en réception
     const [advNew, setAdvNew] = useState(false);     // nouveau schéma simple (par défaut) ou avancé
-    const coach = coachMode();
     const list = all();
     const sections = SECTIONS.map((g) => Object.assign({}, g, { items: list.filter(g.test).sort(byRot) })).filter((g) => g.items.length);
     const ordered = [].concat.apply([], sections.map((g) => g.items));
@@ -881,7 +878,7 @@
       reader.readAsText(f);
     };
 
-    if (editing && coach) {
+    if (editing) {
       return html`<${SchemaEditor} key=${editing.s.id} initial=${editing.s} isNew=${editing.isNew} restored=${editing.restored}
         onDone=${(id) => { setEditing(null); setViewing(id); root.scrollTo(0, 0); }} />`;
     }
@@ -894,23 +891,21 @@
     return html`<div class="page wide">
       <div class="page-head">
         <div><h1 class="h-page">Schémas</h1>
-          <p class="muted">${coach ? "Tes positions types : place les joueurs, dessine leurs zones de responsabilité, puis présente-les à l’équipe."
-            : "Les positions et zones de responsabilité demandées par le coach."}</p></div>
+          <p class="muted">Les positions types de l’équipe : place les joueurs, dessine leurs zones de responsabilité, puis présente-les. Tout le monde peut les modifier.</p></div>
         <div class="row-btns">
           ${ordered.length ? html`<button type="button" class="btn ghost" onClick=${() => setPresent({ items: ordered, start: 0 })}><${Icon} name="play" size=${18} />Tout présenter${ordered.length > 1 ? " (" + ordered.length + ")" : ""}</button>` : null}
-          ${coach && list.length < MAX.schemas && html`<button type="button" class="btn primary" onClick=${() => setChoosing(true)}><${Icon} name="plus" size=${18} />Nouveau schéma</button>`}
+          ${list.length < MAX.schemas && html`<button type="button" class="btn primary" onClick=${() => setChoosing(true)}><${Icon} name="plus" size=${18} />Nouveau schéma</button>`}
         </div>
       </div>
-      ${coach ? html`<div class="row-btns sc-io">
+      <div class="row-btns sc-io">
         ${list.length ? html`<button type="button" class="btn ghost sm" onClick=${() => exportSchemas(list)} title="Télécharger tous les schémas dans un fichier, pour les importer sur un autre serveur"><${Icon} name="down" size=${16} />Exporter</button>` : null}
         <button type="button" class="btn ghost sm" onClick=${() => fileRef.current && fileRef.current.click()} title="Ajouter les schémas d’un fichier exporté (ceux qui existent déjà sont remplacés)"><${Icon} name="up" size=${16} />Importer</button>
         <input ref=${fileRef} type="file" accept=".json,application/json" hidden onChange=${onImport} />
-      </div>` : null}
+      </div>
 
       ${!list.length ? html`<section class="card empty-state">
           <h2 class="h-sec">Aucun schéma pour l’instant</h2>
-          <p class="muted">${coach ? "« Nouveau schéma » place l’équipe dans la rotation de ton choix (P1 à P6), au service ou en réception du service adverse. Ajuste ensuite à ta façon, puis Dupliquer et « Miroir » pour les variantes."
-            : "Le coach n’a pas encore dessiné de schéma."}</p>
+          <p class="muted">« Nouveau schéma » place l’équipe dans la rotation de ton choix (P1 à P6), au service ou en réception du service adverse. Ajuste ensuite à ta façon, puis Dupliquer et « Miroir » pour les variantes.</p>
         </section>`
         : sections.map((g) => html`<section class="sc-section" key=${g.k}>
             <div class="sc-section-head"><h2 class="h-sec">${g.title}</h2>
@@ -947,7 +942,7 @@
         <${SchemaView} s=${open} />
         <div class="row-btns sc-actions">
           <button type="button" class="btn ghost sm" onClick=${() => { const items = sectionOf(open), k = items.findIndex((x) => x.id === open.id); setViewing(null); setPresent({ items, start: Math.max(0, k) }); }}><${Icon} name="play" size=${16} />Présenter</button>
-          ${coach && html`<button type="button" class="btn ghost sm" onClick=${() => edit(open, false)}><${Icon} name="edit" size=${16} />Modifier</button>
+          ${html`<button type="button" class="btn ghost sm" onClick=${() => edit(open, false)}><${Icon} name="edit" size=${16} />Modifier</button>
             ${list.length < MAX.schemas && html`<button type="button" class="btn ghost sm" onClick=${() => duplicate(open)}><${Icon} name="grid" size=${16} />Dupliquer</button>`}
             ${confirmDel ? html`<button type="button" class="btn danger sm" onClick=${() => remove(open)}><${Icon} name="trash" size=${16} />Confirmer la suppression</button>`
               : html`<button type="button" class="btn ghost sm" onClick=${() => setConfirmDel(true)}><${Icon} name="trash" size=${16} />Supprimer</button>`}`}

@@ -248,7 +248,7 @@
     else if (view === "league") body = html`<${LG.Standings} openSheet=${openSheet} />`;
     else if (view === "tuto" || view === "guide") body = html`<${root.StatorTuto.Tuto} anchor=${route.anchor} />`;
     else if (view === "consignes") body = html`<${P.ConsignesPage} key=${store.coach && store.coach.coach ? "coach" : "joueur"} me=${meValid} openSheet=${openSheet} />`;
-    else if (view === "schemas") body = html`<${root.StatorSchemas.SchemasPage} key=${store.coach && store.coach.coach ? "coach" : "joueur"} />`;
+    else if (view === "schemas") body = html`<${root.StatorSchemas.SchemasPage} />`;
     else if (view === "news") body = html`<${N.NewsPage} />`;
     else if (view === "team") body = html`<${S.Team} go=${go} openSheet=${openSheet} me=${meValid} />`;
     else body = html`<${M.Home} me=${meValid} go=${go} openSheet=${openSheet} />`;
